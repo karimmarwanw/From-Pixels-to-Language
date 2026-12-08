@@ -1,0 +1,14 @@
+
+========================================================================
+STEP 12 - RGB -> Lab for colorization (256 random train-part images)
+========================================================================
+a (green - / red +):    min   -65.3   max    87.4
+b (blue - / yellow +):  min  -107.0   max    94.5
+Scaling ab / 110: 0 of 91,219,892 values fall outside [-1, 1] (0.0000%)
+L is always in [0, 100] -> L / 50 - 1 is in [-1, 1]
+Round trip RGB -> Lab -> RGB: largest pixel error 4.25e-06 (pixel values are 0-1)
+
+========================================================================
+Files
+========================================================================
+  outputs\figures\eda\step12_lab_split.png

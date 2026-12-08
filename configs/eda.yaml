@@ -65,6 +65,13 @@ vocab_min_freq: 5                 # DECIDED: words seen < 5 times in train capti
                                   # than keeping all), 99.48% of train words kept, only 0.58% of val words become <unk>
 vocab_path: data/processed/vocab.json  # committed: the whole team uses the same word ids
 
+# step 12: RGB -> Lab split for colorization (M2); checks the ab / 110 scaling on n_sanity_images train images
+lab_example_images: [204, 5238, 4837]  # rows of the official train set shown as original | L | a | b | rebuilt
+lab_preview_lightness: 60              # "a only" / "b only" are drawn at this L (0-100) so their color is visible
+
+# step 13: colorization pairs from real batches (grayscale rows and augmentation settings come from the data config)
+n_color_pairs: 6                       # pairs shown per row (val and train)
+
 normalization: imagenet           # DECIDED (option A): both scratch and transfer models use ImageNet mean/std,
                                   # so they get identical inputs and the comparison isolates pretraining.
                                   # Evidence: CUB stats (stats.json) are close to ImageNet's (max mean diff +0.04).

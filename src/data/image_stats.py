@@ -34,6 +34,11 @@ def _pixel_stats(img: Image.Image, gray_tolerance: int) -> tuple[float, float, b
     return float(rgb.mean()), max_diff, max_diff <= gray_tolerance
 
 
+def is_grayscale(img: Image.Image, gray_tolerance: int) -> bool:
+    """True if the image has no real color: the same rule EDA step 3 used to find the 5 grayscale train images."""
+    return _pixel_stats(img, gray_tolerance)[2]
+
+
 def collect_image_stats(ds: Dataset, label_names: list[str], gray_tolerance: int) -> pd.DataFrame:
     """Scan every image of a split.
 
