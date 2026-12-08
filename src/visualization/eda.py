@@ -267,7 +267,13 @@ def plot_word_bars(panels: list[tuple[str, list[tuple[str, int]]]], suptitle: st
     return _save(fig, out_path)
 
 
-def plot_word_frequency(counts: list[int], thresholds: list[int], vocab_sizes: list[int], out_path: str | Path) -> Path:
+def plot_word_frequency(
+    counts: list[int],
+    thresholds: list[int],
+    vocab_sizes: list[int],
+    out_path: str | Path,
+    title: str = "Step 6 - word frequencies (official train set)",
+) -> Path:
     """Left: rank vs frequency of every word (log-log). Right: vocabulary size for each min-frequency."""
     fig, (ax_rank, ax_vocab) = plt.subplots(1, 2, figsize=(14, 4.2))
     freqs = sorted(counts, reverse=True)
@@ -285,7 +291,7 @@ def plot_word_frequency(counts: list[int], thresholds: list[int], vocab_sizes: l
     ax_vocab.set_ylabel("Vocabulary size")
     ax_vocab.set_title("Vocabulary size vs minimum word frequency", loc="left")
     ax_vocab.grid(axis="y")
-    fig.suptitle("Step 6 - word frequencies (official train set)", fontsize=13, fontweight="bold",
+    fig.suptitle(title, fontsize=13, fontweight="bold",
                  color=INK, x=0.01, ha="left")
     fig.tight_layout()
     return _save(fig, out_path)

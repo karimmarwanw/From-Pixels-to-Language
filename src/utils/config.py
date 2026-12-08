@@ -56,6 +56,8 @@ class EDAConfig:
     eval_example_images: list[int] = field(default_factory=lambda: [204, 5590, 3228, 190])
     n_aug_examples: int = 7
     n_sanity_images: int = 256
+    vocab_min_freq: int = 5
+    vocab_path: str = "data/processed/vocab.json"
 
 
 def load_eda_config(path: str | Path) -> EDAConfig:

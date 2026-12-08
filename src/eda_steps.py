@@ -40,6 +40,7 @@ from src.data.loading import get_label_names, load_cub_split
 from src.data.normalization import compute_channel_stats, load_stats, save_stats
 from src.data.split import load_split, make_split, save_split
 from src.data.transforms import build_eval_transform, build_train_transform
+from src.data.vocab import Vocab, count_words
 from src.utils.config import EDAConfig
 from src.visualization.eda import (
     plot_caption_lengths,
@@ -837,6 +838,51 @@ def step10_augmentation(cfg: EDAConfig) -> None:
         print(f"  {p}")
 
 
+def step11_vocab(cfg: EDAConfig) -> None:
+    """Captioning vocabulary (M2) from the cleaned captions of the TRAIN part only; saved for training."""
+    captions = json.loads(Path(cfg.captions_path).read_text(encoding="utf-8"))["captions"]
+    train_idx, val_idx = load_split(cfg.split_path)
+    train_caps = [c for i in train_idx for c in captions[i]]
+    val_caps = [c for i in val_idx for c in captions[i]]  # only to MEASURE <unk> rate, never to build
+    counts, val_counts = count_words(train_caps), count_words(val_caps)
+    n_train, n_val = sum(counts.values()), sum(val_counts.values())
+
+    _header(f"STEP 11 - Captioning vocabulary ({len(train_idx)} train images, val/test NOT used to build it)")
+    print(f"Train part: {len(train_caps):,} captions, {n_train:,} words, {len(counts):,} distinct words")
+    print(f"Val part:   {len(val_caps):,} captions, {n_val:,} words (used only to measure unknown words)\n")
+    print(f"{'min_freq':<10}{'vocab size':>12}{'train words kept':>18}{'val words -> <unk>':>20}")
+    vocab_sizes = []
+    for t in cfg.min_freq_options:
+        v = Vocab.build(train_caps, t)
+        vocab_sizes.append(len(v))
+        kept = sum(n for n in counts.values() if n >= t) / n_train
+        unk = sum(n for w, n in val_counts.items() if w not in v.stoi) / n_val
+        mark = "   <- chosen" if t == cfg.vocab_min_freq else ""
+        print(f">= {t:<7}{len(v):>12,}{kept:>18.2%}{unk:>20.2%}{mark}")
+    print("(vocab size includes the 4 special tokens <pad> <bos> <eos> <unk>)")
+
+    vocab = Vocab.build(train_caps, cfg.vocab_min_freq)
+    out_vocab = vocab.save(cfg.vocab_path)
+
+    _header(f"Chosen vocabulary: min_freq = {cfg.vocab_min_freq}, {len(vocab):,} tokens")
+    print("First ids: " + ", ".join(f"{i}={vocab.itos[i]}" for i in range(10)))
+    print("Last ids:  " + ", ".join(f"{i}={vocab.itos[i]} ({counts[vocab.itos[i]]}x)"
+                                    for i in range(len(vocab) - 3, len(vocab))))
+    dropped = sorted((w for w, n in counts.items() if n < cfg.vocab_min_freq), key=lambda w: (-counts[w], w))
+    print(f"Dropped words (-> <unk>): {len(dropped):,}, e.g. " + ", ".join(dropped[:: max(1, len(dropped) // 12)][:12]))
+    example = next(c for c in val_caps if any(w not in vocab.stoi for w in c.split()))
+    ids = vocab.encode(example)
+    print(f"\nExample (val caption with an unknown word):\n  text:    {example}\n  encode:  {ids}\n"
+          f"  decode:  {vocab.decode(ids)}")
+
+    out_fig = plot_word_frequency(list(counts.values()), cfg.min_freq_options, vocab_sizes,
+                                  Path(cfg.figures_dir) / "step11_vocab_size.png",
+                                  title="Step 11 - word frequencies and vocabulary size (train part only)")
+    _header("Files")
+    for p in [out_vocab, out_fig]:
+        print(f"  {p}")
+
+
 STEPS = {
     1: step1_inspect,
     2: step2_class_distribution,
@@ -848,4 +894,5 @@ STEPS = {
     8: step8_normalization,
     9: step9_cleaning,
     10: step10_augmentation,
+    11: step11_vocab,
 }
