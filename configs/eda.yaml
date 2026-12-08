@@ -60,6 +60,11 @@ eval_example_images: [204, 5590, 3228, 190]  # typical, very wide, very tall, sm
 n_aug_examples: 7                 # augmented versions shown per image
 n_sanity_images: 256              # random train-part images pushed through both transforms as a check
 
+# step 11: captioning vocabulary (M2), built from the TRAIN part of the split only
+vocab_min_freq: 5                 # DECIDED: words seen < 5 times in train captions -> <unk>. 1,123 tokens (3x smaller
+                                  # than keeping all), 99.48% of train words kept, only 0.58% of val words become <unk>
+vocab_path: data/processed/vocab.json  # committed: the whole team uses the same word ids
+
 normalization: imagenet           # DECIDED (option A): both scratch and transfer models use ImageNet mean/std,
                                   # so they get identical inputs and the comparison isolates pretraining.
                                   # Evidence: CUB stats (stats.json) are close to ImageNet's (max mean diff +0.04).

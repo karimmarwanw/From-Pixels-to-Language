@@ -1,0 +1,32 @@
+
+========================================================================
+STEP 11 - Captioning vocabulary (5095 train images, val/test NOT used to build it)
+========================================================================
+Train part: 50,391 captions, 771,870 words, 3,742 distinct words
+Val part:   8,898 captions, 136,544 words (used only to measure unknown words)
+
+min_freq    vocab size  train words kept  val words -> <unk>
+>= 1             3,746           100.00%               0.22%
+>= 2             2,010            99.78%               0.35%
+>= 3             1,491            99.64%               0.43%
+>= 5             1,123            99.48%               0.58%   <- chosen
+>= 10              802            99.20%               0.87%
+(vocab size includes the 4 special tokens <pad> <bos> <eos> <unk>)
+
+========================================================================
+Chosen vocabulary: min_freq = 5, 1,123 tokens
+========================================================================
+First ids: 0=<pad>, 1=<bos>, 2=<eos>, 3=<unk>, 4=a, 5=and, 6=bird, 7=with, 8=has, 9=black
+Last ids:  1120=winds (5x), 1121=within (5x), 1122=yellows (5x)
+Dropped words (-> <unk>): 2,623, e.g. accentuated, flies, border, mild, winglet, bottomed, demonstrating, forefront, layer, per, shorebird's, thickb
+
+Example (val caption with an unknown word):
+  text:    this water bound bird has a very long beak and is much bigger than average birds
+  encode:  [1, 10, 174, 3, 6, 8, 4, 43, 21, 14, 5, 13, 619, 443, 251, 286, 193, 2]
+  decode:  this water <unk> bird has a very long beak and is much bigger than average birds
+
+========================================================================
+Files
+========================================================================
+  data\processed\vocab.json
+  outputs\figures\eda\step11_vocab_size.png
