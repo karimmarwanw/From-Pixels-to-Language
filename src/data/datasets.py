@@ -63,11 +63,14 @@ def eval_transform(cfg: DataConfig) -> Callable:
     return build_eval_transform(cfg.image_size, cfg.resize_size, mean, std)
 
 
-def _loader(ds: Dataset, cfg: DataConfig, shuffle: bool, seed: int, pin: bool) -> DataLoader:
+def _loader(
+    ds: Dataset, cfg: DataConfig, shuffle: bool, seed: int, pin: bool, collate_fn: Callable | None = None
+) -> DataLoader:
     return DataLoader(
         ds,
         batch_size=cfg.batch_size,
         shuffle=shuffle,
+        collate_fn=collate_fn,  # None = PyTorch's default stacking (classification)
         drop_last=shuffle,  # train only: a last batch of 1 image breaks BatchNorm
         num_workers=cfg.num_workers,
         pin_memory=pin,

@@ -96,6 +96,11 @@ class DataConfig:
     batch_size: int = 64
     num_workers: int = 4
     limit: int | None = None  # smoke tests only: keep the first N train and N val rows
+    # Captioning (M2): cleaned train captions + vocabulary from EDA steps 9 and 11
+    captions_path: str = "data/processed/captions.json"
+    vocab_path: str = "data/processed/vocab.json"
+    typo_map_path: str = "configs/caption_typos.yaml"  # test captions are cleaned on load, same steps as step 9
+    min_caption_words: int = 2
 
 
 @dataclass
