@@ -40,6 +40,7 @@ from src.data.loading import get_label_names, load_cub_split
 from src.data.normalization import compute_channel_stats, load_stats, save_stats
 from src.data.split import load_split, make_split, save_split
 from src.data.transforms import build_eval_transform, build_train_transform
+from src.data.lab import AB_SCALE, L_SCALE, L_SHIFT, lab_to_rgb, rgb_to_lab
 from src.data.vocab import Vocab, count_words
 from src.utils.config import EDAConfig
 from src.visualization.eda import (
@@ -883,6 +884,101 @@ def step11_vocab(cfg: EDAConfig) -> None:
         print(f"  {p}")
 
 
+def step12_lab(cfg: EDAConfig) -> None:
+    """RGB -> Lab split used by colorization: what L, a, b look like, and whether ab / 110 fits in [-1, 1]."""
+    import torch
+    from torchvision.transforms.functional import to_pil_image, to_tensor
+
+    train = load_cub_split(cfg.train_name, "train", cfg.cache_dir)
+    train_idx, _ = load_split(cfg.split_path)
+    names = get_label_names(train)
+
+    # 1. Value ranges over random train-part images (justifies the fixed scaling)
+    rows = random.Random(cfg.seed).sample(train_idx, cfg.n_sanity_images)
+    a_min = b_min = float("inf")
+    a_max = b_max = float("-inf")
+    outside = n_pixels = 0
+    max_err = 0.0
+    for r in rows:
+        img = to_tensor(train[r]["image"].convert("RGB"))  # (3, H, W) in [0, 1]
+        L, ab = rgb_to_lab(img)
+        a, b = ab * AB_SCALE
+        a_min, a_max = min(a_min, a.min().item()), max(a_max, a.max().item())
+        b_min, b_max = min(b_min, b.min().item()), max(b_max, b.max().item())
+        outside += (ab.abs() > 1).sum().item()
+        n_pixels += ab.numel()
+        max_err = max(max_err, (lab_to_rgb(L, ab) - img).abs().max().item())
+
+    _header(f"STEP 12 - RGB -> Lab for colorization ({cfg.n_sanity_images} random train-part images)")
+    print(f"a (green - / red +):    min {a_min:7.1f}   max {a_max:7.1f}")
+    print(f"b (blue - / yellow +):  min {b_min:7.1f}   max {b_max:7.1f}")
+    print(f"Scaling ab / {AB_SCALE:.0f}: {outside:,} of {n_pixels:,} values fall outside [-1, 1] "
+          f"({outside / n_pixels:.4%})")
+    print(f"L is always in [0, 100] -> L / {L_SCALE:.0f} - {L_SHIFT:.0f} is in [-1, 1]")
+    print(f"Round trip RGB -> Lab -> RGB: largest pixel error {max_err:.2e} (pixel values are 0-1)")
+
+    # 2. Figure: original | L | a only | b only | rebuilt
+    fig_rows = []
+    preview_L = torch.tensor(cfg.lab_preview_lightness / L_SCALE - L_SHIFT)
+    for r in cfg.lab_example_images:
+        rec = train[r]
+        img = to_tensor(rec["image"].convert("RGB"))
+        L, ab = rgb_to_lab(img)
+        flat_L = preview_L.expand_as(L)
+        a_only = torch.stack([ab[0], torch.zeros_like(ab[1])])
+        b_only = torch.stack([torch.zeros_like(ab[0]), ab[1]])
+        images = [
+            to_pil_image(img),
+            to_pil_image((L + L_SHIFT) / 2),  # L back to [0, 1] as a grayscale image
+            to_pil_image(lab_to_rgb(flat_L, a_only)),
+            to_pil_image(lab_to_rgb(flat_L, b_only)),
+            to_pil_image(lab_to_rgb(L, ab)),
+        ]
+        captions = ["original (RGB)", "L = model INPUT (grayscale)", "a only: green <-> red",
+                    "b only: blue <-> yellow", "L + a + b back to RGB"]
+        fig_rows.append((names[rec["label"]].replace("_", " "), images, captions))
+    out = plot_image_rows(fig_rows, "Step 12 - Lab split: the model gets L and predicts a and b",
+                          Path(cfg.figures_dir) / "step12_lab_split.png")
+    _header("Files")
+    print(f"  {out}")
+
+
+def step13_color_pairs(cfg: EDAConfig) -> None:
+    """One real colorization batch (L, ab): shapes, ranges, grayscale rows left out, and question/answer pairs."""
+    import torch
+    from torchvision.transforms.functional import to_pil_image
+
+    from src.data.color_dataset import build_colorization_loaders
+    from src.utils.config import DataConfig
+    from src.utils.seed import set_seed
+
+    set_seed(cfg.seed)
+    dcfg = DataConfig(train_name=cfg.train_name, cache_dir=cfg.cache_dir, split_path=cfg.split_path,
+                      image_size=cfg.image_size, resize_size=cfg.resize_size, crop_scale=cfg.crop_scale,
+                      hflip_p=cfg.hflip_p, rotation_deg=cfg.rotation_deg, batch_size=cfg.n_color_pairs,
+                      num_workers=0)
+    train_idx, val_idx = load_split(cfg.split_path)
+    train, val = build_colorization_loaders(dcfg, seed=cfg.seed)
+
+    _header("STEP 13 - Colorization pairs (L = input, ab = target), grayscale images left out")
+    print(f"Grayscale rows left out: {dcfg.gray_rows} (EDA step 3)")
+    print(f"Train: {len(train_idx)} -> {len(train.dataset)} images   Val: {len(val_idx)} -> {len(val.dataset)} images\n")
+    rows = []
+    for name, loader in [("val (fixed resize + center crop)", val), ("train (random crop / flip / rotation)", train)]:
+        L, ab = next(iter(loader))
+        print(f"{name}: L {tuple(L.shape)} in [{L.min():.2f}, {L.max():.2f}]   "
+              f"ab {tuple(ab.shape)} in [{ab.min():.2f}, {ab.max():.2f}]")
+        gray = [to_pil_image(lab_to_rgb(x, torch.zeros_like(y))) for x, y in zip(L, ab)]
+        color = [to_pil_image(lab_to_rgb(x, y)) for x, y in zip(L, ab)]
+        rows.append((f"{name.split()[0]}: input L", gray, ["question (model input)"] * len(gray)))
+        rows.append((f"{name.split()[0]}: target", color, ["answer: L + real ab"] * len(color)))
+
+    out = plot_image_rows(rows, "Step 13 - colorization pairs from real batches: the model sees the top row "
+                                "and must produce the colors of the row below", Path(cfg.figures_dir) / "step13_color_pairs.png")
+    _header("Files")
+    print(f"  {out}")
+
+
 STEPS = {
     1: step1_inspect,
     2: step2_class_distribution,
@@ -895,4 +991,6 @@ STEPS = {
     9: step9_cleaning,
     10: step10_augmentation,
     11: step11_vocab,
+    12: step12_lab,
+    13: step13_color_pairs,
 }

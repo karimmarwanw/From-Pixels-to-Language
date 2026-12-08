@@ -58,6 +58,9 @@ class EDAConfig:
     n_sanity_images: int = 256
     vocab_min_freq: int = 5
     vocab_path: str = "data/processed/vocab.json"
+    lab_example_images: list[int] = field(default_factory=lambda: [204, 5238, 4837])
+    lab_preview_lightness: float = 60  # L used to draw "a only" / "b only" so their color is visible
+    n_color_pairs: int = 6
 
 
 def load_eda_config(path: str | Path) -> EDAConfig:
@@ -101,6 +104,9 @@ class DataConfig:
     vocab_path: str = "data/processed/vocab.json"
     typo_map_path: str = "configs/caption_typos.yaml"  # test captions are cleaned on load, same steps as step 9
     min_caption_words: int = 2
+    # Colorization (M2): grayscale images have no color target, so they are left out
+    gray_rows: list[int] = field(default_factory=lambda: [726, 1743, 1868, 1950, 2764])  # train set, EDA step 3
+    gray_tolerance: int = 3  # test set: same rule as EDA step 3 (max |R-G|,|G-B|,|R-B| <= 3 -> grayscale)
 
 
 @dataclass
