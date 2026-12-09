@@ -35,6 +35,45 @@ def _toy_trainer(tmp_path, epochs):
                    metric_fns=CLASSIFICATION_METRICS)
 
 
+class _TwoInputModel(torch.nn.Module):
+    """Stands in for the caption model: forward(images, tokens) -> (B, T, V)."""
+
+    def __init__(self, vocab=5):
+        super().__init__()
+        self.img = torch.nn.Linear(4, 8)
+        self.emb = torch.nn.Embedding(vocab, 8)
+        self.out = torch.nn.Linear(8, vocab)
+
+    def forward(self, images, tokens):  # (B, 4), (B, T)
+        return self.out(self.img(images).unsqueeze(1) + self.emb(tokens))  # (B, T, V)
+
+
+class _DictTask:
+    """Hook with a dict batch and two model inputs, like captioning: predict the next token."""
+
+    def step(self, model, batch, device):
+        images, tokens = batch["images"].to(device), batch["tokens"].to(device)
+        return model(images, tokens[:, :-1]), tokens[:, 1:]  # (B, T-1, V), (B, T-1)
+
+
+def test_trainer_task_hook_with_dict_batch_and_two_inputs(tmp_path):
+    g = torch.Generator().manual_seed(0)
+    images = torch.randn(32, 4, generator=g)
+    tokens = torch.randint(0, 5, (32, 6), generator=g)
+    batches = [{"images": images[i:i + 8], "tokens": tokens[i:i + 8]} for i in range(0, 32, 8)]
+
+    def token_loss(logits, targets):  # flatten (B, T-1, V) for cross-entropy, as the caption loss will
+        return torch.nn.functional.cross_entropy(logits.reshape(-1, logits.shape[-1]), targets.reshape(-1))
+
+    model = _TwoInputModel()
+    cfg = TrainingConfig(epochs=5, amp=False, monitor="val_loss", monitor_mode="min", early_stopping_patience=None)
+    trainer = Trainer(model, torch.optim.Adam(model.parameters(), lr=1e-2), token_loss, torch.device("cpu"), cfg,
+                      tmp_path, task=_DictTask())
+    history = trainer.fit(batches, batches)
+    assert history[-1]["train_loss"] < history[0]["train_loss"]
+    assert (tmp_path / "best.pt").exists()
+
+
 def test_topk_accuracy():
     logits = torch.tensor([[0.9, 0.1, 0.0], [0.1, 0.2, 0.7]])
     assert topk_accuracy(1)(logits, torch.tensor([0, 1])) == 0.5

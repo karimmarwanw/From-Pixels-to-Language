@@ -16,7 +16,7 @@ from datasets import Dataset as HFDataset
 from src.data.datasets import build_classification_loaders
 from src.models.classifier import Classifier
 from src.models.registry import build_classifier
-from src.training.classification import CLASSIFICATION_METRICS, classification_loss
+from src.training.classification import CLASSIFICATION_METRICS, ClassificationTask, classification_loss
 from src.training.optim import build_optimizer, build_scheduler
 from src.training.tracking import WandbTracker, environment_tags
 from src.training.trainer import Trainer
@@ -94,7 +94,7 @@ def train_classification(
 
         trainer = Trainer(
             model, optimizer, classification_loss(cfg.optim.label_smoothing), device, cfg.train, ckpt_dir,
-            scheduler=scheduler, metric_fns=CLASSIFICATION_METRICS, tracker=tracker,
+            scheduler=scheduler, metric_fns=CLASSIFICATION_METRICS, tracker=tracker, task=ClassificationTask(),
             extra_state={"config": asdict(cfg), "class_names": class_names, "wandb_run_id": tracker.run_id},
         )
         if resume:

@@ -7,6 +7,12 @@ Each epoch: train over the train loader -> evaluate on the val loader -> log -> 
       validation metric improves (model selection on val, never test).
     - Early stopping: stop after `patience` epochs without improvement on the val metric.
 Nothing here is classification-specific; the task decides loss_fn and metric_fns.
+
+Task hook (Milestone 2): the Trainer never unpacks a batch itself. A small task object turns one
+batch into (outputs, targets) with step(model, batch, device), so models with more than one input
+(captioning: images + tokens) or other batch formats (colorization: (L, ab); captioning: a dict)
+train with the same loop. Loss and metrics stay (outputs, targets) -> value.
+Default task: ClassificationTask, so Phase 1 code works unchanged.
 """
 
 import csv
@@ -15,16 +21,28 @@ import math
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any, Protocol
 
 import torch
 from torch import Tensor, nn
 from torch.utils.data import DataLoader
 
+from src.training.classification import ClassificationTask
 from src.utils.config import TrainingConfig
 
 logger = logging.getLogger(__name__)
 
 MetricFn = Callable[[Tensor, Tensor], float]  # (outputs, targets) -> batch mean
+
+
+class Task(Protocol):
+    """How one batch of a task goes through the model. Implementations: ClassificationTask,
+    ColorizationTask, CaptionTask. Plain duck typing: any object with this step method works."""
+
+    def step(self, model: nn.Module, batch: Any, device: torch.device) -> tuple[Tensor, Tensor]:
+        """Move the batch to `device`, run the model. Returns (outputs, targets) for loss_fn and
+        metric_fns; targets.shape[0] must be the batch size (used to weight the epoch averages)."""
+        ...
 
 
 class Trainer:
@@ -40,9 +58,11 @@ class Trainer:
         metric_fns: dict[str, MetricFn] | None = None,
         tracker=None,
         extra_state: dict | None = None,
+        task: Task | None = None,
     ) -> None:
         """
         Args:
+            task: turns a batch into (outputs, targets); None = ClassificationTask ((x, y) batches).
             tracker: anything with log_metrics(dict, step); None = no tracking (tests only).
             extra_state: stored in every checkpoint (config, class names, W&B run id, ...).
         """
@@ -56,12 +76,13 @@ class Trainer:
         self.metric_fns = metric_fns or {}
         self.tracker = tracker
         self.extra_state = extra_state or {}
+        self.task = task if task is not None else ClassificationTask()
 
         self.use_amp = cfg.amp and device.type == "cuda"
         self.scaler = torch.amp.GradScaler("cuda", enabled=self.use_amp)
         self.sign = 1 if cfg.monitor_mode == "max" else -1  # compare as "bigger is better"
         self.start_epoch = 0
-        self.best_metric = -math.inf
+        self.best_metric = -self.sign * math.inf  # worst possible: -inf for "max", +inf for "min" (val loss)
         self.best_epoch = -1
         self.history: list[dict[str, float]] = []
 
@@ -72,10 +93,9 @@ class Trainer:
         totals = {"loss": 0.0, **{k: 0.0 for k in self.metric_fns}}
         n = 0
         every, t0 = max(1, len(loader) // 10), time.perf_counter()  # ~10 progress lines per pass
-        for i, (x, y) in enumerate(loader, 1):
-            x, y = x.to(self.device, non_blocking=True), y.to(self.device, non_blocking=True)
+        for i, batch in enumerate(loader, 1):
             with torch.set_grad_enabled(train), torch.autocast(self.device.type, enabled=self.use_amp):
-                out = self.model(x)
+                out, y = self.task.step(self.model, batch, self.device)  # the task moves the batch to device
                 loss = self.loss_fn(out, y)
             if not torch.isfinite(loss):
                 raise FloatingPointError(f"Loss became {loss.item()}; lower the learning rate or check the data")

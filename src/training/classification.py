@@ -36,6 +36,19 @@ def classification_loss(label_smoothing: float = 0.0) -> nn.Module:
     return nn.CrossEntropyLoss(label_smoothing=label_smoothing)
 
 
+class ClassificationTask:
+    """Trainer task hook for classification: batch (x (B, 3, H, W), y (B,)) -> (logits (B, C), y).
+
+    The simplest task, and the pattern to copy for a new one: unpack the batch, move it to the
+    device, call the model with whatever inputs it needs, return (outputs, targets).
+    """
+
+    def step(self, model: nn.Module, batch: tuple[Tensor, Tensor], device: torch.device) -> tuple[Tensor, Tensor]:
+        x, y = batch
+        x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
+        return model(x), y
+
+
 @torch.no_grad()
 def predict_logits(model: nn.Module, loader, device: torch.device) -> tuple[Tensor, Tensor]:
     """Run a model over a loader. Returns (logits (N, C), labels (N,)) on the CPU."""
