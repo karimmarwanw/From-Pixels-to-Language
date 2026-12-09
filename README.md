@@ -76,6 +76,42 @@ Pass the downloaded file to `--checkpoint`:
 python -m src.cli predict --task classification --checkpoint path/to/best.pt --image bird.jpg
 ```
 
+## Colorization (Milestone 2)
+
+Grayscale -> color with a U-Net on the shared encoder. The model gets only L (lightness, the
+grayscale photo) and predicts ab (the color channels of CIELAB); the output image keeps the input L.
+The encoder starts from the Phase 1 ResNet50 classifier (81.8% val): download its `best.pt` from the
+[team Drive](https://drive.google.com/drive/folders/1x-o4TiZagPx3iNt2oovr7WjlaOippsWK?usp=share_link)
+(`3_FINAL_stage2_grid10`) and pass it as `model.encoder_from`.
+
+```bash
+# Smoke test: 1 epoch on 64 images (checks data, model, W&B and checkpoints)
+python -m src.cli train --task colorization --config configs/color_frozen.yaml \
+    --override model.encoder_from=path/to/phase1/best.pt data.limit=64 train.epochs=1 run_name=smoke
+
+# Experiment 1: frozen encoder, only the decoder trains
+python -m src.cli train --task colorization --config configs/color_frozen.yaml \
+    --override model.encoder_from=path/to/phase1/best.pt
+
+# Experiment 2: fine-tune the encoder too (encoder lr 1e-4, decoder lr 1e-3)
+python -m src.cli train --task colorization --config configs/color_finetune.yaml \
+    --override model.encoder_from=path/to/phase1/best.pt
+
+# Colorize one image -> outputs/figures/colorization/<name>_colorized.png and <name>_comparison.png
+python -m src.cli predict --task colorization --checkpoint outputs/checkpoints/<run_dir>/best.pt --image bird.jpg
+```
+
+Both runs pick `best.pt` by **val PSNR** (RGB, dB, higher is better). Every epoch also logs val MAE (RGB)
+and `val_psnr_gray`, the PSNR of a gray "no color" guess: the baseline the model has to beat.
+Compare the runs (curves per run, val PSNR per epoch, table; best run first):
+
+```bash
+python -m src.cli curves --task colorization --runs outputs/checkpoints/<frozen_run_dir> outputs/checkpoints/<finetune_run_dir> \
+    --labels "Frozen encoder" "Fine-tuned encoder" --out-dir outputs/figures/colorization/curves
+```
+
+On Kaggle, use `notebooks/kaggle_colorization.ipynb` (both runs, the comparison and sample colorizations).
+
 ## Hyperparameter tuning (Task 1.2)
 
 Grid search and random search over transfer learning stage 2 (12 trials each, 8 epochs per trial).

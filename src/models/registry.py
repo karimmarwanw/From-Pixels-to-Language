@@ -4,14 +4,21 @@ To add an encoder (e.g. resnet50): write the Encoder subclass in src/models/enco
 then add one line to ENCODERS. Its config keys go under model.encoder in the YAML.
 """
 
+import logging
 from collections.abc import Callable
 
+import torch
+
 from src.models.classifier import Classifier
+from src.models.colorizer import Colorizer
 from src.models.encoders.base import Encoder
 from src.models.encoders.resnet50 import ResNet50Encoder
 from src.models.encoders.scratch_cnn import ScratchCNN
 from src.models.heads.classification import ClassificationHead
-from src.utils.config import ModelConfig
+from src.models.heads.unet_decoder import UNetDecoder
+from src.utils.config import DataConfig, ModelConfig
+
+logger = logging.getLogger(__name__)
 
 ENCODERS: dict[str, Callable[..., Encoder]] = {
     "scratch_cnn": ScratchCNN,
@@ -31,3 +38,31 @@ def build_classifier(cfg: ModelConfig, num_classes: int) -> Classifier:
     if cfg.freeze_encoder:
         encoder.freeze()
     return Classifier(encoder, ClassificationHead(encoder.out_dim, num_classes, cfg.dropout))
+
+
+def load_encoder_weights(encoder: Encoder, path: str) -> None:
+    """Copy the encoder part of a trained model checkpoint (keys "encoder.*") into `encoder`.
+
+    Used to start colorization from the Phase 1 classifier (81.8% val), whose encoder already
+    learned bird features. The classification head is ignored.
+    """
+    state = torch.load(path, map_location="cpu", weights_only=False)["model"]
+    enc_state = {k.removeprefix("encoder."): v for k, v in state.items() if k.startswith("encoder.")}
+    if not enc_state:
+        raise ValueError(f"{path} has no encoder.* weights")
+    encoder.load_state_dict(enc_state)
+    logger.info("Loaded encoder weights from %s (%d tensors)", path, len(enc_state))
+
+
+def build_colorizer(cfg: ModelConfig, data: DataConfig) -> Colorizer:
+    """Encoder from cfg.name + cfg.encoder (+ cfg.encoder_from weights), U-Net decoder with cfg.decoder_channels.
+
+    cfg.freeze_encoder=True: only the decoder trains (the "frozen" experiment); False: fine-tune both.
+    """
+    encoder = build_encoder(cfg.name, **cfg.encoder)
+    if cfg.encoder_from:
+        load_encoder_weights(encoder, cfg.encoder_from)
+    if cfg.freeze_encoder:
+        encoder.freeze()
+    decoder = UNetDecoder(encoder.stage_channels, input_channels=1, decoder_channels=cfg.decoder_channels)
+    return Colorizer(encoder, decoder, tuple(data.imagenet_mean), tuple(data.imagenet_std))
