@@ -1,0 +1,57 @@
+# Colorization (Milestone 2), experiment 1 of 2: FROZEN encoder, only the U-Net decoder trains.
+# Encoder = the Phase 1 ResNet50 classifier (81.8% val), loaded with model.encoder_from.
+#   python -m src.cli train --task colorization --config configs/color_frozen.yaml \
+#       --override model.encoder_from=<path to Phase 1 best.pt>
+# Input: L (grayscale), fed to the encoder as a gray RGB image with ImageNet normalization.
+# Output: ab (color), L1 loss on ab. Best model picked on val PSNR (RGB).
+experiment: colorization
+run_name: color-resnet50-frozen
+task: colorization
+seed: 42
+
+data:
+  train_name: Multimodal-Fatima/CUB_train
+  test_name: Multimodal-Fatima/CUB_test
+  cache_dir: data/hf_cache
+  split_path: data/splits/split.json   # same split as Phase 1; 5 grayscale train images left out
+  image_size: 224
+  resize_size: 256
+  crop_scale: [0.5, 1.0]               # geometric augmentation only, no color jitter (it would change the target)
+  hflip_p: 0.5
+  rotation_deg: 15
+  batch_size: 32
+  num_workers: 4                       # Kaggle gives 4 CPU cores; Lab conversion runs in the workers
+
+model:
+  name: resnet50
+  encoder:
+    pretrained: true                   # ImageNet weights first, then replaced by encoder_from if set
+  encoder_from: null                   # Phase 1 best.pt (set with --override, path differs per machine)
+  freeze_encoder: true                 # experiment 1: encoder fixed (BatchNorm stats too)
+  decoder_channels: [256, 128, 64, 32, 16]
+  init_from: null
+
+optim:
+  name: adamw
+  lr: 1.0e-3                           # decoder (new, random weights)
+  backbone_lr: null                    # unused: the encoder is frozen
+  weight_decay: 1.0e-4
+  scheduler: cosine
+  warmup_epochs: 1
+  min_lr_ratio: 0.01
+
+train:
+  epochs: 15                           # same budget as the fine-tuned run, for a fair comparison
+  amp: true
+  monitor: val_psnr
+  monitor_mode: max
+  early_stopping_patience: 5
+  grad_clip: 1.0                       # safety against rare huge gradients early in training
+  checkpoint_dir: outputs/checkpoints
+  device: auto
+
+tracking:
+  wandb_project: from-pixels-to-language
+  wandb_entity: cub-dl-team
+  wandb_mode: online
+  log_checkpoints: false

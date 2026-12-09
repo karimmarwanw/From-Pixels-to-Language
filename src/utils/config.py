@@ -116,6 +116,9 @@ class ModelConfig:
     dropout: float = 0.3  # before the final linear layer
     freeze_encoder: bool = False  # transfer learning stage 1: train the head only
     init_from: str | None = None  # checkpoint to load model weights from (e.g. stage 1 -> stage 2)
+    # Colorization (M2)
+    encoder_from: str | None = None  # classifier checkpoint whose ENCODER weights start the colorizer (Phase 1 best.pt)
+    decoder_channels: list[int] = field(default_factory=lambda: [256, 128, 64, 32, 16])  # U-Net steps, deep -> shallow
 
 
 @dataclass

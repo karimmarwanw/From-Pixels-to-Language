@@ -12,6 +12,13 @@ Usage:
     python -m src.cli gradcam  --checkpoint <run_dir>/best.pt [--image bird.jpg | --n 6]
     python -m src.cli curves   --runs <run_dir> [<run_dir> ...] [--labels "Name 1" "Name 2" ...]
     python -m src.cli predict  --task classification --checkpoint <run_dir>/best.pt --image bird.jpg [--topk 5]
+
+Milestone 2, colorization:
+    python -m src.cli train    --task colorization --config configs/color_frozen.yaml \
+                               --override model.encoder_from=<phase1_run_dir>/best.pt
+    python -m src.cli train    --task colorization --config configs/color_finetune.yaml \
+                               --override model.encoder_from=<phase1_run_dir>/best.pt
+    python -m src.cli predict  --task colorization --checkpoint <run_dir>/best.pt --image bird.jpg [--out-dir DIR]
 """
 
 import argparse
@@ -98,7 +105,7 @@ def main() -> None:
     eda.add_argument("--step", type=int, required=True, help="EDA step number to run")
 
     train = sub.add_parser("train", help="Train a model from a YAML config, tracked in W&B")
-    train.add_argument("--task", choices=["classification"], default="classification")
+    train.add_argument("--task", choices=["classification", "colorization"], default="classification")
     train.add_argument("--config", required=True, help="Path to the training YAML config")
     train.add_argument("--override", nargs="*", default=[], metavar="KEY=VALUE",
                        help="Change config values, e.g. optim.lr=3e-4 train.epochs=5")
@@ -134,11 +141,12 @@ def main() -> None:
     metrics.add_argument("--top-pairs", type=int, default=15, help="How many most-confused pairs to show")
     metrics.add_argument("--checkpoint", help="Also log the numbers to the W&B run that trained this checkpoint")
 
-    predict = sub.add_parser("predict", help="Predict the species of one image")
-    predict.add_argument("--task", choices=["classification"], default="classification")
+    predict = sub.add_parser("predict", help="Classify one image (species) or colorize it")
+    predict.add_argument("--task", choices=["classification", "colorization"], default="classification")
     predict.add_argument("--checkpoint", required=True)
     predict.add_argument("--image", required=True)
-    predict.add_argument("--topk", type=int, default=5)
+    predict.add_argument("--topk", type=int, default=5, help="classification only")
+    predict.add_argument("--out-dir", default="outputs/figures/colorization", help="colorization only: output images")
 
     gradcam = sub.add_parser("gradcam", help="Grad-CAM heatmaps: one image, or N correct + N wrong val images")
     gradcam.add_argument("--checkpoint", required=True)
@@ -148,6 +156,7 @@ def main() -> None:
     gradcam.add_argument("--out-dir", default="outputs/figures/classification/gradcam")
 
     curves = sub.add_parser("curves", help="Training curves per run + a comparison of the runs, from history.csv")
+    curves.add_argument("--task", choices=["classification", "colorization"], default="classification")
     curves.add_argument("--runs", nargs="+", required=True, help="Run folders (with history.csv) or history.csv files")
     curves.add_argument("--labels", nargs="+", help="Names for the runs in the figures (default: folder names)")
     curves.add_argument("--out-dir", default="outputs/figures/classification/curves")
@@ -173,13 +182,19 @@ def main() -> None:
         print(f"\nThis output was also saved to {out_txt}")
 
     elif args.command == "train":
-        from src.training.run import train_classification
+        from src.training.run import train_classification, train_colorization
         from src.utils.config import load_train_config
 
         cfg = load_train_config(args.config, args.override)
         if cfg.task != args.task:
             parser.error(f"--task {args.task} but the config says task: {cfg.task}")
-        result = train_classification(cfg, resume=args.resume)
+        if args.task == "colorization":
+            if not cfg.model.encoder_from and not args.resume:
+                print("WARNING: no model.encoder_from: the encoder starts from ImageNet weights, not from the "
+                      "Phase 1 classifier. Fine for a smoke test only.")
+            result = train_colorization(cfg, resume=args.resume)
+        else:
+            result = train_classification(cfg, resume=args.resume)
         print(f"\nBest {cfg.train.monitor}: {result['best_metric']:.4f} (epoch {result['best_epoch']}, "
               f"{result['epochs_run']} epochs, {result['train_time_s'] / 60:.1f} min)")
         print(f"Checkpoints: {result['ckpt_dir']}/best.pt and last.pt")
@@ -253,6 +268,15 @@ def main() -> None:
     elif args.command == "metrics":
         _report_metrics(args.predictions, args.figures_dir, args.top_pairs, log_checkpoint=args.checkpoint)
 
+    elif args.command == "predict" and args.task == "colorization":
+        from src.evaluation.colorize import colorize_image
+
+        r = colorize_image(args.checkpoint, args.image, args.out_dir)
+        if r["psnr"] is not None:
+            print(f"\nPSNR against the original colors: {r['psnr']:.2f} dB")
+        print(f"Colorized image: {r['colorized']}")
+        print(f"Comparison:      {r['figure']}")
+
     elif args.command == "predict":
         from src.evaluation.inference import predict_image
 
@@ -276,6 +300,12 @@ def main() -> None:
             parser.error(f"--labels needs one name per run: {len(files)} runs, {len(labels)} labels")
         histories = {label: load_history(f) for label, f in zip(labels, files)}
         out = Path(args.out_dir)
+        if args.task == "colorization":
+            from src.visualization.color_curves import (
+                color_comparison_table, plot_color_comparison, plot_color_run_curves)
+
+            plot_run_curves, plot_comparison, comparison_table = (  # noqa: F811  same flow, colorization figures
+                plot_color_run_curves, plot_color_comparison, color_comparison_table)
         figures = [plot_run_curves(h, label, out / f"{run_label(f)}_curves.png")
                    for (label, h), f in zip(histories.items(), files)]
         figures.append(plot_comparison(histories, out / "comparison.png"))
