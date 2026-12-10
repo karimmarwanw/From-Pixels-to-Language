@@ -140,3 +140,14 @@ def test_caption_val_samples_writes_one_block_per_image(tmp_path, monkeypatch):
     text = out.read_text()
     assert text.count("generated:") == 2
     assert "reference 1: a blue bird" in text  # val rows are [1, 2]; row 1's first caption
+
+
+def test_caption_curves_figure_is_saved(tmp_path):
+    import pandas as pd
+
+    from src.visualization.caption_curves import plot_caption_curves
+
+    history = pd.DataFrame({"epoch": [1, 2, 3], "train_loss": [5.0, 3.0, 2.5], "val_loss": [4.0, 3.2, 3.3],
+                            "train_token_acc": [0.2, 0.4, 0.5], "val_token_acc": [0.3, 0.38, 0.37]})
+    out = plot_caption_curves(history, "test run", tmp_path / "curves.png")
+    assert out.exists() and out.stat().st_size > 0

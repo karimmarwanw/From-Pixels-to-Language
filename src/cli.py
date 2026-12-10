@@ -25,6 +25,7 @@ Milestone 2, captioning:
                                --override model.encoder_from=<phase1_run_dir>/best.pt
     python -m src.cli predict  --task caption --checkpoint <run_dir>/best.pt --image bird.jpg
     python -m src.cli predict  --task caption --checkpoint <run_dir>/best.pt --val-samples 10
+    python -m src.cli curves   --task caption --runs <run_dir> --out-dir outputs/figures/captioning/curves
 """
 
 import argparse
@@ -164,7 +165,7 @@ def main() -> None:
     gradcam.add_argument("--out-dir", default="outputs/figures/classification/gradcam")
 
     curves = sub.add_parser("curves", help="Training curves per run + a comparison of the runs, from history.csv")
-    curves.add_argument("--task", choices=["classification", "colorization"], default="classification")
+    curves.add_argument("--task", choices=["classification", "colorization", "caption"], default="classification")
     curves.add_argument("--runs", nargs="+", required=True, help="Run folders (with history.csv) or history.csv files")
     curves.add_argument("--labels", nargs="+", help="Names for the runs in the figures (default: folder names)")
     curves.add_argument("--out-dir", default="outputs/figures/classification/curves")
@@ -326,6 +327,13 @@ def main() -> None:
             parser.error(f"--labels needs one name per run: {len(files)} runs, {len(labels)} labels")
         histories = {label: load_history(f) for label, f in zip(labels, files)}
         out = Path(args.out_dir)
+        if args.task == "caption":  # one captioning model: one figure per run, no comparison
+            from src.visualization.caption_curves import plot_caption_curves
+
+            figures = [plot_caption_curves(h, label, out / f"{run_label(f)}_curves.png")
+                       for (label, h), f in zip(histories.items(), files)]
+            print("Figures: " + "  ".join(str(f) for f in figures))
+            return
         if args.task == "colorization":
             from src.visualization.color_curves import (
                 color_comparison_table, plot_color_comparison, plot_color_run_curves)
