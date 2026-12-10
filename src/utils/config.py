@@ -119,6 +119,10 @@ class ModelConfig:
     # Colorization (M2)
     encoder_from: str | None = None  # classifier checkpoint whose ENCODER weights start the colorizer (Phase 1 best.pt)
     decoder_channels: list[int] = field(default_factory=lambda: [256, 128, 64, 32, 16])  # U-Net steps, deep -> shallow
+    # Captioning (M2): LSTM decoder with attention (dropout above is used before its output layer)
+    embed_dim: int = 256  # size of a word embedding
+    hidden_dim: int = 512  # LSTM memory size
+    attn_dim: int = 512  # size of the space where regions and LSTM state are compared
 
 
 @dataclass
