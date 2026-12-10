@@ -24,7 +24,7 @@ Milestone 2, captioning:
     python -m src.cli train    --task caption --config configs/caption_lstm.yaml \
                                --override model.encoder_from=<phase1_run_dir>/best.pt
     python -m src.cli predict  --task caption --checkpoint <run_dir>/best.pt --image bird.jpg
-    python -m src.cli predict  --task caption --checkpoint <run_dir>/best.pt --val-samples 10
+    python -m src.cli predict  --task caption --checkpoint <run_dir>/best.pt --val-samples 10 [--beam-size 3]
     python -m src.cli curves   --task caption --runs <run_dir> --out-dir outputs/figures/captioning/curves
 """
 
@@ -154,6 +154,8 @@ def main() -> None:
     predict.add_argument("--image", help="The image to run the model on (required, except caption --val-samples)")
     predict.add_argument("--val-samples", type=int, help="caption only: caption the first N val images instead, "
                          "next to their human captions -> outputs/captions/val_samples.txt")
+    predict.add_argument("--beam-size", type=int, default=1, help="caption only: 1 = greedy (default), "
+                         "k > 1 = beam search keeping the k best partial captions")
     predict.add_argument("--topk", type=int, default=5, help="classification only")
     predict.add_argument("--out-dir", default="outputs/figures/colorization", help="colorization only: output images")
 
@@ -289,11 +291,11 @@ def main() -> None:
         from src.evaluation.caption import caption_image, caption_val_samples
 
         if args.val_samples:
-            out = caption_val_samples(args.checkpoint, args.val_samples)
+            out = caption_val_samples(args.checkpoint, args.val_samples, beam_size=args.beam_size)
             print("\n" + out.read_text(encoding="utf-8"))
             print(f"Saved to {out}")
         else:
-            print(f"\nCaption for {args.image}:\n  {caption_image(args.checkpoint, args.image)}")
+            print(f"\nCaption for {args.image}:\n  {caption_image(args.checkpoint, args.image, beam_size=args.beam_size)}")
 
     elif args.command == "predict" and args.task == "colorization":
         from src.evaluation.colorize import colorize_image

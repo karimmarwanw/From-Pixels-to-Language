@@ -130,6 +130,7 @@ def test_caption_image_on_grayscale_and_rgba_files(tmp_path, monkeypatch):
         Image.new(mode, (60, 40)).save(path)
         caption = caption_image(ckpt, path, device_name="cpu")
         assert isinstance(caption, str)
+    assert isinstance(caption_image(ckpt, path, beam_size=3, device_name="cpu"), str)  # beam search path
 
 
 def test_caption_val_samples_writes_one_block_per_image(tmp_path, monkeypatch):
@@ -151,3 +152,27 @@ def test_caption_curves_figure_is_saved(tmp_path):
                             "train_token_acc": [0.2, 0.4, 0.5], "val_token_acc": [0.3, 0.38, 0.37]})
     out = plot_caption_curves(history, "test run", tmp_path / "curves.png")
     assert out.exists() and out.stat().st_size > 0
+
+
+def test_beam_size_1_is_exactly_greedy():
+    torch.manual_seed(0)
+    model, images = _small_captioner().eval(), torch.randn(3, 3, 32, 32)
+    assert model.generate(images, max_len=8, method="beam", beam_size=1) == model.generate(images, max_len=8)
+
+
+def test_beam_stops_at_eos_and_at_max_len():
+    model = _small_captioner().eval()
+    with torch.no_grad():
+        model.decoder.out.bias[EOS] = 1e4  # <eos> always wins
+    assert model.generate(torch.randn(2, 3, 32, 32), max_len=5, method="beam", beam_size=3) == [[EOS]] * 2
+    with torch.no_grad():
+        model.decoder.out.bias[EOS], model.decoder.out.bias[7] = 0.0, 1e4  # never <eos>
+    assert model.generate(torch.randn(2, 3, 32, 32), max_len=5, method="beam", beam_size=3) == [[7] * 5] * 2
+
+
+def test_beam_treats_each_image_on_its_own():
+    torch.manual_seed(0)
+    model, images = _small_captioner().eval(), torch.randn(2, 3, 32, 32)
+    together = model.generate(images, max_len=8, method="beam", beam_size=3)
+    alone = [model.generate(images[i:i + 1], max_len=8, method="beam", beam_size=3)[0] for i in range(2)]
+    assert together == alone
