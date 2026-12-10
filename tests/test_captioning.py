@@ -3,6 +3,7 @@
 import json
 
 import torch
+from PIL import Image
 
 from src.models.heads.caption_decoder import Attention, CaptionDecoder
 from src.models.registry import build_captioner, build_classifier
@@ -81,8 +82,8 @@ def test_loss_and_accuracy_ignore_padding():
     assert acc(logits, targets) == acc(other, targets) == 0.5
 
 
-def test_end_to_end_caption_run_and_load(tmp_path, monkeypatch):
-    """train_caption on a fake CUB split -> best.pt -> load_captioner (without the Phase 1 file) -> generate."""
+def _train_tiny(tmp_path, monkeypatch) -> dict:
+    """train_caption for 2 epochs on a fake CUB split (tiny encoder, 32 px images); returns its result dict."""
     import wandb
 
     monkeypatch.chdir(tmp_path)
@@ -104,11 +105,38 @@ def test_end_to_end_caption_run_and_load(tmp_path, monkeypatch):
     try:
         result = train_caption(cfg, hf_train=fake_hf())
     finally:
-        wandb.teardown()
-    assert result["epochs_run"] == 2 and "val_token_acc" in result["history"][0]
-
+        wandb.teardown()  # wandb keeps global settings for the whole process; reset them for later tests
     phase1.unlink()  # a teammate who downloads best.pt does not have the Phase 1 file
+    return result
+
+
+def test_end_to_end_caption_run_and_load(tmp_path, monkeypatch):
+    """train_caption -> best.pt -> load_captioner (without the Phase 1 file) -> generate."""
+    result = _train_tiny(tmp_path, monkeypatch)
+    assert result["epochs_run"] == 2 and "val_token_acc" in result["history"][0]
+  # a teammate who downloads best.pt does not have the Phase 1 file
     model, loaded, vocab = load_captioner(f"{result['ckpt_dir']}/best.pt", torch.device("cpu"))
     assert loaded.run_name == "caption-e2e" and len(vocab) == len(VOCAB)
     captions = model.generate(torch.randn(2, 3, 32, 32), max_len=5)
     assert len(captions) == 2 and all(1 <= len(c) <= 5 for c in captions)
+
+
+def test_caption_image_on_grayscale_and_rgba_files(tmp_path, monkeypatch):
+    from src.evaluation.caption import caption_image
+
+    ckpt = f"{_train_tiny(tmp_path, monkeypatch)['ckpt_dir']}/best.pt"
+    for mode in ("L", "RGBA"):  # a gray photo and a PNG with transparency must still work
+        path = tmp_path / f"bird_{mode}.png"
+        Image.new(mode, (60, 40)).save(path)
+        caption = caption_image(ckpt, path, device_name="cpu")
+        assert isinstance(caption, str)
+
+
+def test_caption_val_samples_writes_one_block_per_image(tmp_path, monkeypatch):
+    from src.evaluation.caption import caption_val_samples
+
+    ckpt = f"{_train_tiny(tmp_path, monkeypatch)['ckpt_dir']}/best.pt"
+    out = caption_val_samples(ckpt, n=2, out_path=tmp_path / "samples.txt", device_name="cpu", hf_train=fake_hf())
+    text = out.read_text()
+    assert text.count("generated:") == 2
+    assert "reference 1: a blue bird" in text  # val rows are [1, 2]; row 1's first caption

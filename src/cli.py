@@ -23,6 +23,8 @@ Milestone 2, colorization:
 Milestone 2, captioning:
     python -m src.cli train    --task caption --config configs/caption_lstm.yaml \
                                --override model.encoder_from=<phase1_run_dir>/best.pt
+    python -m src.cli predict  --task caption --checkpoint <run_dir>/best.pt --image bird.jpg
+    python -m src.cli predict  --task caption --checkpoint <run_dir>/best.pt --val-samples 10
 """
 
 import argparse
@@ -145,10 +147,12 @@ def main() -> None:
     metrics.add_argument("--top-pairs", type=int, default=15, help="How many most-confused pairs to show")
     metrics.add_argument("--checkpoint", help="Also log the numbers to the W&B run that trained this checkpoint")
 
-    predict = sub.add_parser("predict", help="Classify one image (species) or colorize it")
-    predict.add_argument("--task", choices=["classification", "colorization"], default="classification")
+    predict = sub.add_parser("predict", help="Classify one image (species), colorize it, or caption it")
+    predict.add_argument("--task", choices=["classification", "colorization", "caption"], default="classification")
     predict.add_argument("--checkpoint", required=True)
-    predict.add_argument("--image", required=True)
+    predict.add_argument("--image", help="The image to run the model on (required, except caption --val-samples)")
+    predict.add_argument("--val-samples", type=int, help="caption only: caption the first N val images instead, "
+                         "next to their human captions -> outputs/captions/val_samples.txt")
     predict.add_argument("--topk", type=int, default=5, help="classification only")
     predict.add_argument("--out-dir", default="outputs/figures/colorization", help="colorization only: output images")
 
@@ -276,6 +280,19 @@ def main() -> None:
 
     elif args.command == "metrics":
         _report_metrics(args.predictions, args.figures_dir, args.top_pairs, log_checkpoint=args.checkpoint)
+
+    elif args.command == "predict" and not args.image and not (args.task == "caption" and args.val_samples):
+        parser.error("predict needs --image (or, for --task caption, --val-samples N)")
+
+    elif args.command == "predict" and args.task == "caption":
+        from src.evaluation.caption import caption_image, caption_val_samples
+
+        if args.val_samples:
+            out = caption_val_samples(args.checkpoint, args.val_samples)
+            print("\n" + out.read_text(encoding="utf-8"))
+            print(f"Saved to {out}")
+        else:
+            print(f"\nCaption for {args.image}:\n  {caption_image(args.checkpoint, args.image)}")
 
     elif args.command == "predict" and args.task == "colorization":
         from src.evaluation.colorize import colorize_image
