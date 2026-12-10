@@ -2,9 +2,11 @@
 #   python -m src.cli train --task caption --config configs/caption_lstm.yaml \
 #       --override model.encoder_from=<path to Phase 1 best.pt>
 # Training: teacher forcing, cross-entropy on the next word (padding ignored).
-# Inference: greedy, word by word, until <eos> (or 40 tokens). Best model picked on val loss.
+# Inference: beam search with 3 beams (predict --beam-size, default 3), until <eos> (or 40 tokens).
+# Best model picked on val loss. Values below = the final run caption-AB-combo (W&B hvw1oiey):
+# 30 epochs + lr 1e-3 (experiment A) and hidden 1024 + dropout 0.3 (experiment B), see docs/experiment_log.md.
 experiment: captioning
-run_name: caption-lstm-attention
+run_name: caption-AB-combo
 task: caption
 seed: 42
 
@@ -30,20 +32,20 @@ model:
   encoder_from: null                      # Phase 1 best.pt (set with --override, path differs per machine)
   freeze_encoder: true                    # always frozen for captioning (project description)
   embed_dim: 256                          # word embedding size
-  hidden_dim: 512                         # LSTM memory size
+  hidden_dim: 1024                        # LSTM memory size (512 in the first run; 1024 was better, experiment B)
   attn_dim: 512                           # attention size
-  dropout: 0.5                            # before the output layer, against overfitting
+  dropout: 0.3                            # before the output layer, against overfitting (0.5 in the first run)
 
 optim:
   name: adamw
-  lr: 4.0e-4                              # decoder only (the encoder does not train)
+  lr: 1.0e-3                              # decoder only (the encoder does not train); 4e-4 in the first run
   weight_decay: 1.0e-4
   scheduler: cosine
   warmup_epochs: 1
   min_lr_ratio: 0.01
 
 train:
-  epochs: 20
+  epochs: 30                              # 20 in the first run; still improving slowly at 30
   amp: true                               # CUDA only; the Mac (MPS) runs in fp32
   monitor: val_loss                       # BLEU/ROUGE come later (Karim); loss is the training target
   monitor_mode: min

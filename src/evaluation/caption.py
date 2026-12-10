@@ -1,6 +1,6 @@
 """Run a trained captioner (`cli predict --task caption`).
 
-    caption_image:        one image file -> one caption (word by word: greedy, or beam search if beam_size > 1)
+    caption_image:        one image file -> one caption (beam search with 3 beams by default; beam_size=1 is greedy)
     caption_val_samples:  the first n val images -> generated caption next to 3 of the human captions,
                           saved to a text file (to judge the captions by eye; BLEU/ROUGE-L are Karim's)
 
@@ -20,7 +20,7 @@ from src.utils.device import get_device
 
 
 @torch.no_grad()
-def caption_image(ckpt_path: str | Path, image_path: str | Path, max_len: int = 40, beam_size: int = 1,
+def caption_image(ckpt_path: str | Path, image_path: str | Path, max_len: int = 40, beam_size: int = 3,
                   device_name: str = "auto") -> str:
     """Caption one image file. Any mode works (gray, RGBA, ...): it is converted to RGB first."""
     device = get_device(device_name)
@@ -33,7 +33,7 @@ def caption_image(ckpt_path: str | Path, image_path: str | Path, max_len: int = 
 
 @torch.no_grad()
 def caption_val_samples(ckpt_path: str | Path, n: int = 10, out_path: str | Path = "outputs/captions/val_samples.txt",
-                        beam_size: int = 1, device_name: str = "auto", hf_train: HFDataset | None = None) -> Path:
+                        beam_size: int = 3, device_name: str = "auto", hf_train: HFDataset | None = None) -> Path:
     """Generated vs reference captions for the first n val images, written to out_path (and returned)."""
     device = get_device(device_name)
     model, cfg, vocab = load_captioner(ckpt_path, device)
