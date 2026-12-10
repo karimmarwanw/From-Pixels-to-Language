@@ -9,11 +9,13 @@ from collections.abc import Callable
 
 import torch
 
+from src.models.captioner import Captioner
 from src.models.classifier import Classifier
 from src.models.colorizer import Colorizer
 from src.models.encoders.base import Encoder
 from src.models.encoders.resnet50 import ResNet50Encoder
 from src.models.encoders.scratch_cnn import ScratchCNN
+from src.models.heads.caption_decoder import CaptionDecoder
 from src.models.heads.classification import ClassificationHead
 from src.models.heads.unet_decoder import UNetDecoder
 from src.utils.config import DataConfig, ModelConfig
@@ -66,3 +68,17 @@ def build_colorizer(cfg: ModelConfig, data: DataConfig) -> Colorizer:
         encoder.freeze()
     decoder = UNetDecoder(encoder.stage_channels, input_channels=1, decoder_channels=cfg.decoder_channels)
     return Colorizer(encoder, decoder, tuple(data.imagenet_mean), tuple(data.imagenet_std))
+
+
+def build_captioner(cfg: ModelConfig, vocab_size: int, bos_id: int, eos_id: int) -> Captioner:
+    """Encoder from cfg.name + cfg.encoder (+ cfg.encoder_from weights), ALWAYS frozen, + LSTM decoder with attention.
+
+    The project description asks for a frozen encoder in captioning, so cfg.freeze_encoder is not read here.
+    """
+    encoder = build_encoder(cfg.name, **cfg.encoder)
+    if cfg.encoder_from:
+        load_encoder_weights(encoder, cfg.encoder_from)  # Phase 1 classifier (81.8% val)
+    encoder.freeze()
+    decoder = CaptionDecoder(vocab_size, feat_dim=encoder.stage_channels[-1], embed_dim=cfg.embed_dim,
+                             hidden_dim=cfg.hidden_dim, attn_dim=cfg.attn_dim, dropout=cfg.dropout)
+    return Captioner(encoder, decoder, bos_id, eos_id)

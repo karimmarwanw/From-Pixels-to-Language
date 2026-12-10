@@ -19,6 +19,13 @@ Milestone 2, colorization:
     python -m src.cli train    --task colorization --config configs/color_finetune.yaml \
                                --override model.encoder_from=<phase1_run_dir>/best.pt
     python -m src.cli predict  --task colorization --checkpoint <run_dir>/best.pt --image bird.jpg [--out-dir DIR]
+
+Milestone 2, captioning:
+    python -m src.cli train    --task caption --config configs/caption_lstm.yaml \
+                               --override model.encoder_from=<phase1_run_dir>/best.pt
+    python -m src.cli predict  --task caption --checkpoint <run_dir>/best.pt --image bird.jpg
+    python -m src.cli predict  --task caption --checkpoint <run_dir>/best.pt --val-samples 10 [--beam-size 1 for greedy]
+    python -m src.cli curves   --task caption --runs <run_dir> --out-dir outputs/figures/captioning/curves
 """
 
 import argparse
@@ -105,7 +112,7 @@ def main() -> None:
     eda.add_argument("--step", type=int, required=True, help="EDA step number to run")
 
     train = sub.add_parser("train", help="Train a model from a YAML config, tracked in W&B")
-    train.add_argument("--task", choices=["classification", "colorization"], default="classification")
+    train.add_argument("--task", choices=["classification", "colorization", "caption"], default="classification")
     train.add_argument("--config", required=True, help="Path to the training YAML config")
     train.add_argument("--override", nargs="*", default=[], metavar="KEY=VALUE",
                        help="Change config values, e.g. optim.lr=3e-4 train.epochs=5")
@@ -141,10 +148,14 @@ def main() -> None:
     metrics.add_argument("--top-pairs", type=int, default=15, help="How many most-confused pairs to show")
     metrics.add_argument("--checkpoint", help="Also log the numbers to the W&B run that trained this checkpoint")
 
-    predict = sub.add_parser("predict", help="Classify one image (species) or colorize it")
-    predict.add_argument("--task", choices=["classification", "colorization"], default="classification")
+    predict = sub.add_parser("predict", help="Classify one image (species), colorize it, or caption it")
+    predict.add_argument("--task", choices=["classification", "colorization", "caption"], default="classification")
     predict.add_argument("--checkpoint", required=True)
-    predict.add_argument("--image", required=True)
+    predict.add_argument("--image", help="The image to run the model on (required, except caption --val-samples)")
+    predict.add_argument("--val-samples", type=int, help="caption only: caption the first N val images instead, "
+                         "next to their human captions -> outputs/captions/val_samples.txt")
+    predict.add_argument("--beam-size", type=int, default=3, help="caption only: 3 = beam search keeping the 3 best "
+                         "partial captions (default, the final setting), 1 = greedy")
     predict.add_argument("--topk", type=int, default=5, help="classification only")
     predict.add_argument("--out-dir", default="outputs/figures/colorization", help="colorization only: output images")
 
@@ -156,7 +167,7 @@ def main() -> None:
     gradcam.add_argument("--out-dir", default="outputs/figures/classification/gradcam")
 
     curves = sub.add_parser("curves", help="Training curves per run + a comparison of the runs, from history.csv")
-    curves.add_argument("--task", choices=["classification", "colorization"], default="classification")
+    curves.add_argument("--task", choices=["classification", "colorization", "caption"], default="classification")
     curves.add_argument("--runs", nargs="+", required=True, help="Run folders (with history.csv) or history.csv files")
     curves.add_argument("--labels", nargs="+", help="Names for the runs in the figures (default: folder names)")
     curves.add_argument("--out-dir", default="outputs/figures/classification/curves")
@@ -182,7 +193,7 @@ def main() -> None:
         print(f"\nThis output was also saved to {out_txt}")
 
     elif args.command == "train":
-        from src.training.run import train_classification, train_colorization
+        from src.training.run import train_caption, train_classification, train_colorization
         from src.utils.config import load_train_config
 
         cfg = load_train_config(args.config, args.override)
@@ -193,6 +204,11 @@ def main() -> None:
                 print("WARNING: no model.encoder_from: the encoder starts from ImageNet weights, not from the "
                       "Phase 1 classifier. Fine for a smoke test only.")
             result = train_colorization(cfg, resume=args.resume)
+        elif args.task == "caption":
+            if not cfg.model.encoder_from and not args.resume:
+                print("WARNING: no model.encoder_from: the frozen encoder is the ImageNet ResNet50, not the "
+                      "Phase 1 classifier. Fine for a smoke test only.")
+            result = train_caption(cfg, resume=args.resume)
         else:
             result = train_classification(cfg, resume=args.resume)
         print(f"\nBest {cfg.train.monitor}: {result['best_metric']:.4f} (epoch {result['best_epoch']}, "
@@ -268,6 +284,19 @@ def main() -> None:
     elif args.command == "metrics":
         _report_metrics(args.predictions, args.figures_dir, args.top_pairs, log_checkpoint=args.checkpoint)
 
+    elif args.command == "predict" and not args.image and not (args.task == "caption" and args.val_samples):
+        parser.error("predict needs --image (or, for --task caption, --val-samples N)")
+
+    elif args.command == "predict" and args.task == "caption":
+        from src.evaluation.caption import caption_image, caption_val_samples
+
+        if args.val_samples:
+            out = caption_val_samples(args.checkpoint, args.val_samples, beam_size=args.beam_size)
+            print("\n" + out.read_text(encoding="utf-8"))
+            print(f"Saved to {out}")
+        else:
+            print(f"\nCaption for {args.image}:\n  {caption_image(args.checkpoint, args.image, beam_size=args.beam_size)}")
+
     elif args.command == "predict" and args.task == "colorization":
         from src.evaluation.colorize import colorize_image
 
@@ -300,6 +329,13 @@ def main() -> None:
             parser.error(f"--labels needs one name per run: {len(files)} runs, {len(labels)} labels")
         histories = {label: load_history(f) for label, f in zip(labels, files)}
         out = Path(args.out_dir)
+        if args.task == "caption":  # one captioning model: one figure per run, no comparison
+            from src.visualization.caption_curves import plot_caption_curves
+
+            figures = [plot_caption_curves(h, label, out / f"{run_label(f)}_curves.png")
+                       for (label, h), f in zip(histories.items(), files)]
+            print("Figures: " + "  ".join(str(f) for f in figures))
+            return
         if args.task == "colorization":
             from src.visualization.color_curves import (
                 color_comparison_table, plot_color_comparison, plot_color_run_curves)

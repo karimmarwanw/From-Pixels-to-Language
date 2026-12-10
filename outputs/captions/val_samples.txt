@@ -1,0 +1,49 @@
+[1] generated:   this bird has wings that are black and has a long bill
+    reference 1: the wings are brown long and narrow and have white markings on the secondaries the bill is blunt tipped and black the head is light brown with a white thin marking between the eye and the beak
+    reference 2: grey bird with black flat beak with grey and white big wings
+    reference 3: the dark brown bird has black eye ring and black rectrices
+
+[2] generated:   this bird has wings that are brown and has a long bill
+    reference 1: a medium sized brown bird with a long thick bill large wings and a long neck compared to its body
+    reference 2: this large bird has a large bill and is light brown to tan in color with darker primaries
+    reference 3: this bird has a long bill and is brown in color
+
+[3] generated:   this bird is brown with white and has a long pointy beak
+    reference 1: this is a bird with black feathers and a grey head
+    reference 2: this bird is black with grey and white on its head with a tan beak
+    reference 3: a large brown colored bird with a long beak
+
+[4] generated:   this bird is brown with white and has a long pointy beak
+    reference 1: the bird has a curved bill that is white and long
+    reference 2: bird has brown body feathers brown breast feather and thick beak
+    reference 3: this magestic creature looks like it is soaring through the air at a zoo exhibit
+
+[5] generated:   this bird has wings that are brown and has a long bill
+    reference 1: this sea bird has a massive sharp beak and feathers that are mostly brown except on tail and feathers near the beak
+    reference 2: a medium sized bird with brown wings and a bill that curves downwards
+    reference 3: this is a brown bird with a large curved beak
+
+[6] generated:   this bird has wings that are black and has a white belly
+    reference 1: this bird has a white head and throat neck with dark brown wings back and black eyebrows
+    reference 2: this bird has a white head neck and breast with brown wing and back
+    reference 3: this aquatic bird has a long curved bill white head and neck and blackish brown wing feathers
+
+[7] generated:   this bird has wings that are black and has a white belly
+    reference 1: the bird has a white head and rump with grey body and wings
+    reference 2: this bird is white and black in color with a long curved beak and black eye rings
+    reference 3: this bird is medium sized and has long pointy wings with black and white primaries it is mostly dark grey in color with a white nape and crown the inner and outer rectrices are black
+
+[8] generated:   this bird has wings that are black and has a white belly
+    reference 1: white and black bird with long downward curved beak and wide wingspan
+    reference 2: this bird has a white body and black wings this bird's bill is long and slightly curved downward
+    reference 3: a medium sized flying bird with long curved wing feathers a white under belly and a flat bill
+
+[9] generated:   this bird has wings that are black and has a white belly
+    reference 1: this colorful bird has a white belly and breast brown wings and a small bird with white head and nape
+    reference 2: this bird is white and black in color with a long dull ended beak and black eye rings
+    reference 3: this bird has a long curved orange bill black primaries and a white head throat and breast
+
+[10] generated:   this bird has wings that are brown and has a white belly
+    reference 1: this is a medium sized bird with a large wingspan he is white and grey with a beak that's suitable for catching fish he has a short tale
+    reference 2: a medium sized bird that has dark brown wings with a long hooked bill
+    reference 3: this bird has a white crown black wings a grey back and grey outer rectrices
