@@ -69,7 +69,8 @@ Each run writes `outputs/checkpoints/<run_name>_<timestamp>/` with `best.pt` (be
 ### Trained models
 
 All trained models are on [Google Drive](https://drive.google.com/drive/folders/1x-o4TiZagPx3iNt2oovr7WjlaOippsWK?usp=share_link),
-so inference does not need any training. The final model is `best.pt` in the `3_FINAL_stage2_grid10` folder.
+so inference does not need any training. The final classifier is `best.pt` in the `3_FINAL_stage2_grid10` folder,
+the colorizer is in `4_COLORIZATION_finetune` and the captioner in `5_CAPTIONING_lstm_attention`.
 Pass the downloaded file to `--checkpoint`:
 
 ```bash
@@ -111,6 +112,41 @@ python -m src.cli curves --task colorization --runs outputs/checkpoints/<frozen_
 ```
 
 On Kaggle, use `notebooks/kaggle_colorization.ipynb` (both runs, the comparison and sample colorizations).
+
+## Captioning (Milestone 2)
+
+Image -> sentence. The Phase 1 ResNet50 encoder is **frozen**; its last feature map (7 x 7) gives 49 image
+regions. An LSTM decoder with attention writes the caption one word at a time: before every word it
+looks at the regions that matter for that word. Training uses teacher forcing (the true previous word
+is the input); inference is greedy (always the most likely next word, until `<eos>` or 40 tokens).
+The vocabulary is `data/processed/vocab.json` (1,123 words, training captions only).
+Pass the Phase 1 `best.pt` from the [team Drive](https://drive.google.com/drive/folders/1x-o4TiZagPx3iNt2oovr7WjlaOippsWK?usp=share_link)
+(`3_FINAL_stage2_grid10`) as `model.encoder_from`.
+
+```bash
+# Smoke test: 1 epoch on 64 images (checks data, model, W&B and checkpoints)
+python -m src.cli train --task caption --config configs/caption_lstm.yaml \
+    --override model.encoder_from=path/to/phase1/best.pt data.limit=64 train.epochs=1 run_name=caption-smoke
+
+# Full run: up to 20 epochs, best.pt = lowest val loss (~65 s/epoch on an M3 Pro)
+python -m src.cli train --task caption --config configs/caption_lstm.yaml \
+    --override model.encoder_from=path/to/phase1/best.pt
+
+# Caption one image
+python -m src.cli predict --task caption --checkpoint outputs/checkpoints/<run_dir>/best.pt --image bird.jpg
+
+# Generated vs human captions for the first 10 val images -> outputs/captions/val_samples.txt
+python -m src.cli predict --task caption --checkpoint outputs/checkpoints/<run_dir>/best.pt --val-samples 10
+
+# Training curves (train vs val loss and token accuracy) -> outputs/figures/captioning/curves/
+python -m src.cli curves --task caption --runs outputs/checkpoints/<run_dir> --out-dir outputs/figures/captioning/curves
+```
+
+Final model: `caption-lstm-attention` (W&B `iozpeycb`), val loss 2.430 and val token accuracy 44.8% at
+epoch 19 of 20 (`best.pt` in the Drive folder `5_CAPTIONING_lstm_attention`).
+
+Every epoch logs the loss and the **token accuracy** (share of next words predicted right, padding not
+counted). BLEU-1..4 and ROUGE-L against all reference captions are computed in the evaluation step.
 
 ## Hyperparameter tuning (Task 1.2)
 
