@@ -1,10 +1,15 @@
 """Captioning: decoder with attention, captioner, task, loss and the end-to-end run (CPU, a few seconds)."""
 
+import json
+
 import torch
 
 from src.models.heads.caption_decoder import Attention, CaptionDecoder
-from src.models.registry import build_captioner
-from src.utils.config import ModelConfig
+from src.models.registry import build_captioner, build_classifier
+from src.training.captioning import CaptionLoss, CaptionTask, token_accuracy
+from src.training.run import load_captioner, train_caption
+from src.utils.config import ModelConfig, TrainConfig
+from tests.test_caption_dataset import CAPTIONS, VOCAB, fake_hf
 
 SMALL = {"channels": [8, 16, 32]}  # scratch CNN with 3 stages instead of ResNet50: fast on CPU
 V, BOS, EOS = 11, 1, 2  # a tiny vocabulary: 11 words, <bos> = 1, <eos> = 2 (as in the real vocab)
@@ -52,3 +57,58 @@ def test_generate_stops_at_max_len():
     with torch.no_grad():
         model.decoder.out.bias[7] = 1e4  # force a normal word: the model never writes <eos>
     assert model.generate(torch.randn(2, 3, 32, 32), max_len=5) == [[7] * 5] * 2
+
+
+def test_caption_task_shifts_tokens():
+    model = _small_captioner()
+    batch = {"images": torch.randn(2, 3, 32, 32), "tokens": torch.randint(0, V, (2, 6)),
+             "lengths": torch.tensor([6, 6])}
+    logits, targets = CaptionTask().step(model, batch, torch.device("cpu"))
+    assert torch.equal(targets, batch["tokens"][:, 1:])  # input word t -> target word t + 1
+    assert logits.shape == (2, 5, V)
+
+
+def test_loss_and_accuracy_ignore_padding():
+    PAD = 0
+    targets = torch.tensor([[5, 6, PAD, PAD]])  # 2 real words, then padding
+    logits = torch.zeros(1, 4, V)
+    logits[0, 0, 5] = 10.0  # word 1 right
+    logits[0, 1, 3] = 10.0  # word 2 wrong
+    other = logits.clone()
+    other[0, 2:] = torch.randn(2, V) * 100  # change only the padded positions
+    loss, acc = CaptionLoss(PAD), token_accuracy(PAD)
+    assert torch.isclose(loss(logits, targets), loss(other, targets))
+    assert acc(logits, targets) == acc(other, targets) == 0.5
+
+
+def test_end_to_end_caption_run_and_load(tmp_path, monkeypatch):
+    """train_caption on a fake CUB split -> best.pt -> load_captioner (without the Phase 1 file) -> generate."""
+    import wandb
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("WANDB_DIR", str(tmp_path))
+    monkeypatch.setenv("WANDB_SILENT", "true")
+    (tmp_path / "split.json").write_text(json.dumps({"train_indices": [0, 1], "val_indices": [1, 2]}))
+    (tmp_path / "captions.json").write_text(json.dumps({"captions": CAPTIONS}))
+    VOCAB.save(tmp_path / "vocab.json")
+    phase1 = tmp_path / "phase1_best.pt"  # stands in for the Phase 1 classifier checkpoint
+    torch.save({"model": build_classifier(ModelConfig(encoder=SMALL), num_classes=3).state_dict()}, phase1)
+
+    cfg = TrainConfig(experiment="test", run_name="caption-e2e", task="caption")
+    cfg.data.split_path, cfg.data.captions_path, cfg.data.vocab_path = "split.json", "captions.json", "vocab.json"
+    cfg.data.batch_size, cfg.data.num_workers, cfg.data.image_size, cfg.data.resize_size = 2, 0, 32, 36
+    cfg.model.encoder, cfg.model.encoder_from = SMALL, str(phase1)
+    cfg.model.embed_dim, cfg.model.hidden_dim, cfg.model.attn_dim = 4, 6, 5
+    cfg.train.epochs, cfg.train.amp, cfg.train.monitor, cfg.train.monitor_mode = 2, False, "val_loss", "min"
+    cfg.tracking.wandb_mode = "disabled"
+    try:
+        result = train_caption(cfg, hf_train=fake_hf())
+    finally:
+        wandb.teardown()
+    assert result["epochs_run"] == 2 and "val_token_acc" in result["history"][0]
+
+    phase1.unlink()  # a teammate who downloads best.pt does not have the Phase 1 file
+    model, loaded, vocab = load_captioner(f"{result['ckpt_dir']}/best.pt", torch.device("cpu"))
+    assert loaded.run_name == "caption-e2e" and len(vocab) == len(VOCAB)
+    captions = model.generate(torch.randn(2, 3, 32, 32), max_len=5)
+    assert len(captions) == 2 and all(1 <= len(c) <= 5 for c in captions)

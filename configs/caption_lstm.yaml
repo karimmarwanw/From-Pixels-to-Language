@@ -1,0 +1,59 @@
+# Captioning (Milestone 2, Task 2.2): frozen Phase 1 ResNet50 -> LSTM decoder with attention over 49 regions.
+#   python -m src.cli train --task caption --config configs/caption_lstm.yaml \
+#       --override model.encoder_from=<path to Phase 1 best.pt>
+# Training: teacher forcing, cross-entropy on the next word (padding ignored).
+# Inference: greedy, word by word, until <eos> (or 40 tokens). Best model picked on val loss.
+experiment: captioning
+run_name: caption-lstm-attention
+task: caption
+seed: 42
+
+data:
+  train_name: Multimodal-Fatima/CUB_train
+  test_name: Multimodal-Fatima/CUB_test
+  cache_dir: data/hf_cache
+  split_path: data/splits/split.json      # same split as Phase 1 and colorization
+  captions_path: data/processed/captions.json  # cleaned train captions (EDA step 9)
+  vocab_path: data/processed/vocab.json   # 1,123 words, train captions only, min_freq 5 (EDA step 11)
+  image_size: 224
+  resize_size: 256
+  crop_scale: [0.5, 1.0]                  # same augmentation as classification: the frozen encoder saw it there
+  hflip_p: 0.5                            # note: "left"/"right" in a few captions no longer match after a flip (rare)
+  rotation_deg: 15
+  batch_size: 32
+  num_workers: 4
+
+model:
+  name: resnet50
+  encoder:
+    pretrained: true                      # ImageNet weights first, then replaced by encoder_from
+  encoder_from: null                      # Phase 1 best.pt (set with --override, path differs per machine)
+  freeze_encoder: true                    # always frozen for captioning (project description)
+  embed_dim: 256                          # word embedding size
+  hidden_dim: 512                         # LSTM memory size
+  attn_dim: 512                           # attention size
+  dropout: 0.5                            # before the output layer, against overfitting
+
+optim:
+  name: adamw
+  lr: 4.0e-4                              # decoder only (the encoder does not train)
+  weight_decay: 1.0e-4
+  scheduler: cosine
+  warmup_epochs: 1
+  min_lr_ratio: 0.01
+
+train:
+  epochs: 20
+  amp: true                               # CUDA only; the Mac (MPS) runs in fp32
+  monitor: val_loss                       # BLEU/ROUGE come later (Karim); loss is the training target
+  monitor_mode: min
+  early_stopping_patience: 5
+  grad_clip: 5.0                          # LSTMs can get rare huge gradients
+  checkpoint_dir: outputs/checkpoints
+  device: auto
+
+tracking:
+  wandb_project: from-pixels-to-language
+  wandb_entity: cub-dl-team
+  wandb_mode: online
+  log_checkpoints: false

@@ -19,6 +19,10 @@ Milestone 2, colorization:
     python -m src.cli train    --task colorization --config configs/color_finetune.yaml \
                                --override model.encoder_from=<phase1_run_dir>/best.pt
     python -m src.cli predict  --task colorization --checkpoint <run_dir>/best.pt --image bird.jpg [--out-dir DIR]
+
+Milestone 2, captioning:
+    python -m src.cli train    --task caption --config configs/caption_lstm.yaml \
+                               --override model.encoder_from=<phase1_run_dir>/best.pt
 """
 
 import argparse
@@ -105,7 +109,7 @@ def main() -> None:
     eda.add_argument("--step", type=int, required=True, help="EDA step number to run")
 
     train = sub.add_parser("train", help="Train a model from a YAML config, tracked in W&B")
-    train.add_argument("--task", choices=["classification", "colorization"], default="classification")
+    train.add_argument("--task", choices=["classification", "colorization", "caption"], default="classification")
     train.add_argument("--config", required=True, help="Path to the training YAML config")
     train.add_argument("--override", nargs="*", default=[], metavar="KEY=VALUE",
                        help="Change config values, e.g. optim.lr=3e-4 train.epochs=5")
@@ -182,7 +186,7 @@ def main() -> None:
         print(f"\nThis output was also saved to {out_txt}")
 
     elif args.command == "train":
-        from src.training.run import train_classification, train_colorization
+        from src.training.run import train_caption, train_classification, train_colorization
         from src.utils.config import load_train_config
 
         cfg = load_train_config(args.config, args.override)
@@ -193,6 +197,11 @@ def main() -> None:
                 print("WARNING: no model.encoder_from: the encoder starts from ImageNet weights, not from the "
                       "Phase 1 classifier. Fine for a smoke test only.")
             result = train_colorization(cfg, resume=args.resume)
+        elif args.task == "caption":
+            if not cfg.model.encoder_from and not args.resume:
+                print("WARNING: no model.encoder_from: the frozen encoder is the ImageNet ResNet50, not the "
+                      "Phase 1 classifier. Fine for a smoke test only.")
+            result = train_caption(cfg, resume=args.resume)
         else:
             result = train_classification(cfg, resume=args.resume)
         print(f"\nBest {cfg.train.monitor}: {result['best_metric']:.4f} (epoch {result['best_epoch']}, "
