@@ -186,6 +186,15 @@ python -m src.cli evaluate --task caption --checkpoint path/to/caption/best.pt -
 python -m src.cli evaluate --task caption --checkpoint path/to/caption/best.pt --split test
 ```
 
+Open-source baseline for the benchmark: BLIP (Salesforce's COCO-trained captioner on Hugging Face), run as it is
+(no training on CUB) on the same test images and scored with the same code. The first run downloads the model
+(about 1 GB for `blip-base`) into the Hugging Face cache.
+
+```bash
+python -m src.cli evaluate --task caption --model blip-base --split test   # or blip-large
+python -m src.cli figures  --task caption --run blip-base --split test     # its generated vs human captions
+```
+
 Outputs: `outputs/predictions/<run>_<split>_captions.json` (every generated caption with its references and
 its ROUGE-L) and `outputs/figures/captioning/<run>_<split>_summary.csv`; the scores are also added to the
 training run in W&B as `<split>_eval_*`. BLEU is computed at corpus level (nltk `corpus_bleu`); ROUGE-L is

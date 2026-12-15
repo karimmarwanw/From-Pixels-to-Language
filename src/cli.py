@@ -28,6 +28,7 @@ Milestone 2, captioning:
     python -m src.cli evaluate --task colorization --checkpoint <run_dir>/best.pt [--split val|test]
     python -m src.cli figures  --task colorization|caption --run <run_dir name> [--split val|test]
     python -m src.cli evaluate --task caption --checkpoint <run_dir>/best.pt [--split val|test] [--beam-size 1 for greedy]
+    python -m src.cli evaluate --task caption --model blip-base --split test   # open-source baseline, as-is
     python -m src.cli curves   --task caption --runs <run_dir> --out-dir outputs/figures/captioning/curves
 """
 
@@ -137,7 +138,9 @@ def main() -> None:
 
     evaluate = sub.add_parser("evaluate", help="Evaluate a checkpoint on the val set (or the test set, final only)")
     evaluate.add_argument("--task", choices=["classification", "colorization", "caption"], default="classification")
-    evaluate.add_argument("--checkpoint", required=True)
+    evaluate.add_argument("--checkpoint", help="Our trained model to evaluate (required unless --model is given)")
+    evaluate.add_argument("--model", choices=["blip-base", "blip-large"], help="caption only: score an open-source "
+                          "captioner instead of our model, as-is on the test set (benchmark baseline)")
     evaluate.add_argument("--split", choices=["val", "test"], default="val")
     evaluate.add_argument("--out-dir", default="outputs/predictions", help="Where to save the raw predictions "
                           "(classification .npz, colorization per-image .csv + sample .npz, caption .json)")
@@ -191,6 +194,11 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     for noisy in ("httpx", "httpx2"):  # the HF hub logs one line per HTTP request
         logging.getLogger(noisy).setLevel(logging.WARNING)
+
+    if args.command == "evaluate" and not (args.checkpoint or args.model):
+        parser.error("evaluate needs --checkpoint (our model) or --model (an open-source baseline)")
+    if args.command == "evaluate" and args.model and (args.task != "caption" or args.split != "test"):
+        parser.error("--model runs an open-source captioner: use it with --task caption --split test")
 
     if args.command == "eda":
         from src.eda_steps import STEPS
@@ -285,6 +293,18 @@ def main() -> None:
         print("\n" + table.to_string(index=False))
         print(f"\nTable:   {out_dir / f'{name}.csv'}")
         print("Figures: " + "  ".join(str(f) for f in figures))
+
+    elif args.command == "evaluate" and args.model:
+        from src.evaluation.oss_baselines import evaluate_oss_captioner
+
+        r = evaluate_oss_captioner(args.model, args.split, args.beam_size, out_dir=args.out_dir,
+                                   figures_dir=args.figures_dir or "outputs/figures/captioning")
+        print(f"\n{args.model}, test set ({r['n']} images, beam size {r['beam_size']}): "
+              + "  ".join(f"{k} {r[k]:.4f}" for k in ("bleu1", "bleu2", "bleu3", "bleu4", "rougeL")))
+        print(f"Variety: {r['unique_captions']} different captions for {r['n']} images, "
+              f"{r['exact_match']:.1%} copied word for word from a reference")
+        print(f"Captions saved to {r['captions_file']}")
+        print(f"Summary saved to  {r['summary_file']}")
 
     elif args.command == "evaluate" and args.task == "caption":
         from src.evaluation.caption import evaluate_captioner
