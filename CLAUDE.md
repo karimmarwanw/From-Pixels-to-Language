@@ -18,9 +18,16 @@ Course: CSE485/CSE488 Deep Learning, Ain Shams University Faculty of Engineering
 | M2         | Colorization + captioning               | 18 Dec 2026        |
 | Discussion | Individual, in person                   | from 19 Dec 2026   |
 
-**Current focus: Milestone 1.** Don't start M2 code unless asked. Do design M1 code so M2 can plug into it.
+**Current focus: Milestone 2 wrap-up** (benchmark, report, submission on 18 Dec). M1 is done.
 
-**Status (2 Nov 2026):**
+**M2 status (15 Dec 2026):**
+- Done (Youssef): vocab (train captions only, min_freq 5), caption + colorization datasets, Lab helpers.
+- Done (Sameh): Trainer task hook, U-Net colorizer on the shared encoder. Final: `color-finetune` (W&B `z4ceoxw2`), 24.53 dB val PSNR. Drive `4_COLORIZATION_finetune/best.zip` is the `.pt` checkpoint itself; save it as `best.pt`.
+- Done (Adam): frozen ResNet50 + LSTM with attention, beam search. Final: `caption-AB-combo` (W&B `hvw1oiey`), beam 3.
+- Done (Karim): BLEU-1..4, ROUGE-L and variety metrics, `evaluate --task colorization|caption`, `figures`. **Test, run once, never again:** colorizer **24.38 dB PSNR** (gray guess 22.57, gain +1.81 dB, MAE 0.0446, 5,790 images); captioner beam 3 **BLEU-4 0.667, ROUGE-L 0.746** (BLEU-1 0.922), but only 288 different captions for 5,794 images (22% copied from a reference). Details: `docs/experiment_log.md`, 15 Dec.
+- Open: M2 benchmark in `docs/benchmark.md`, Sameh's colorization log rows (frozen vs fine-tuned), Drive README, team number, video, report.
+
+**M1 status (2 Nov 2026):**
 - Done: scratch CNN baseline (Sameh, 43.4% val), ResNet50 stage 1 (Adam, 56.2%) and stage 2 (Adam, 79.4%), grid + random search on stage 2 with the comparison (Karim, see [Hyperparameter tuning](#hyperparameter-tuning-required-in-m1)). Details: `docs/experiment_log.md`.
 - Done: final model `resnet50-stage2-final` (Adam, W&B `ln4n82r0`): stage 2 retrained for 20 epochs with `grid-10`, **81.8% val**, best epoch 16. `best.pt` is on the team Google Drive in `3_FINAL_stage2_grid10 (81.8% val, W&B ln4n82r0)`.
 - Done (Karim): **final test evaluation, run once: 82.84% top-1, 95.34% top-5, macro F1 82.73%** (5,794 images). Also: full metrics + confused pairs, Grad-CAM for scratch + final, training curves, benchmark (`docs/benchmark.md`). See [Evaluation](#evaluation).
