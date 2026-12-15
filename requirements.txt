@@ -10,5 +10,6 @@ scikit-learn==1.9.1
 imagehash==4.3.2
 pyspellchecker==0.9.1
 nltk==3.10.4
+transformers==5.27.1
 wandb==0.31.0
 pytest==9.1.1
