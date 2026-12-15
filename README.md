@@ -113,6 +113,24 @@ python -m src.cli curves --task colorization --runs outputs/checkpoints/<frozen_
 
 On Kaggle, use `notebooks/kaggle_colorization.ipynb` (both runs, the comparison and sample colorizations).
 
+Evaluation: the final colorizer (`color-finetune`, W&B `z4ceoxw2`) is in the team Drive folder
+`4_COLORIZATION_finetune` as `best.zip`. That file is the PyTorch checkpoint itself (a `.pt` is a zip archive),
+so save it as `outputs/checkpoints/color-finetune/best.pt` without unzipping.
+
+```bash
+# Colorize every val image once: PSNR, MAE and the gray-guess PSNR per image (grayscale photos left out)
+python -m src.cli evaluate --task colorization --checkpoint outputs/checkpoints/color-finetune/best.pt --split val
+# Final model only, ONCE: the test set
+python -m src.cli evaluate --task colorization --checkpoint outputs/checkpoints/color-finetune/best.pt --split test
+```
+
+Outputs: `outputs/predictions/<run>_<split>_colorization.csv` (scores per image),
+`outputs/predictions/<run>_<split>_colorization_samples.npz` (gray / colorized / truth of 16 random images
+and the 4 best and 4 worst, for the figures) and `outputs/figures/colorization/<run>_<split>_summary.csv`
+(mean PSNR, MAE, gray PSNR and the gain over gray in dB); also added to the training run in W&B as `<split>_eval_*`.
+Scores are averaged per image, so val PSNR can differ by a few hundredths of a dB from the training log,
+which averaged per batch.
+
 ## Captioning (Milestone 2)
 
 Image -> sentence. The Phase 1 ResNet50 encoder is **frozen**; its last feature map (7 x 7) gives 49 image
