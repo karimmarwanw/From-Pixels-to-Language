@@ -128,6 +128,9 @@ Open-source baseline for the benchmark: Zhang et al., "Colorful Image Colorizati
 released ImageNet weights run as they are (no training on CUB) on the same test images, scored with the same code.
 The network is copied from github.com/richzhang/colorization (BSD 2-Clause) into `src/models/zhang_eccv16.py`; the
 first run downloads its weights (about 123 MB) into the torch hub cache.
+If that download fails with `CERTIFICATE_VERIFY_FAILED` (python.org Python on macOS), run
+`/Applications/Python 3.x/Install Certificates.command` once, or prefix the command with
+`SSL_CERT_FILE="$(python -m certifi)"`.
 
 ```bash
 python -m src.cli evaluate --task colorization --model zhang-eccv16 --split test

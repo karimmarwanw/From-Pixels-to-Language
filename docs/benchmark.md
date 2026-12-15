@@ -1,4 +1,7 @@
-# Benchmark: our CUB-200-2011 classifiers vs published results
+# Benchmark: our CUB-200-2011 models vs published and open-source results
+
+Milestone 1 (classification) first; Milestone 2 (captioning and colorization) is at the end, in
+[Milestone 2](#milestone-2-captioning-and-colorization).
 
 Written 1 Nov 2026 (Karim). Every published number below was read from the source itself (table or
 sentence given in the "Where" column), not from memory or a summary site. Venues and titles were
@@ -88,3 +91,109 @@ Van Horn et al.), so no model can be measured as perfectly accurate on this test
 - Fine-tune at 448×448 (about 4 times slower per epoch).
 - Train stage 2 longer, using the tuning result that the backbone lr matters most.
 - Start from a stronger backbone or larger pretraining (ImageNet-21k).
+
+# Milestone 2: captioning and colorization
+
+Written 15 Dec 2026 (Karim).
+
+## Why open-source baselines instead of published numbers
+
+On 15 Dec we searched for published results that match our setup exactly: CUB-200-2011 official test
+split (5,794 images), Reed et al.'s 10 captions per image, BLEU-1..4 + ROUGE-L for captioning, and fully
+automatic colorization scored by PSNR. We found none for either task (sources checked: Papers with Code,
+papers citing Reed et al. 2016 and Hendricks et al. 2016, arXiv, ACL Anthology, theses and GitHub).
+The closest papers use other splits, other caption sets or other inputs (see
+[Published results, different setups](#published-results-different-setups-context-only) below).
+
+So, as the spec allows ("open-source models or published results"), we ran two well-known open-source
+models **as released** (no training or tuning on CUB) on **the same test images**, through **the same
+metric code** as our models. Our own models were not run again: their test numbers are from the single
+test run of 15 Dec (`docs/experiment_log.md`).
+
+## Captioning: ours vs BLIP
+
+Same 5,794 test images, same cleaned references (7–10 per image), same code
+(`src/evaluation/caption_metrics.py`: nltk corpus BLEU without smoothing; ROUGE-L = LCS F-score
+against the best reference, averaged over images). Beam search with 3 beams for both.
+
+| Model | Trained on | BLEU-1 | BLEU-2 | BLEU-3 | **BLEU-4** | **ROUGE-L** | Different captions | Exact copies of a reference |
+|---|---|---|---|---|---|---|---|---|
+| **Ours**: frozen ResNet50 + LSTM with attention (`caption-AB-combo`, W&B `hvw1oiey`), beam 3 | CUB train captions (5,095 images) | 0.922 | 0.835 | 0.748 | **0.667** | **0.746** | 288 | 22.0% |
+| Ours, greedy decoding | same | – | – | – | 0.515 | 0.619 | 1,456 | 3.1% |
+| BLIP-base (`Salesforce/blip-image-captioning-base`), beam 3 | COCO captions (+ web image-text pretraining) | 0.432 | 0.255 | 0.149 | **0.075** | **0.330** | 1,449 | 0.0% |
+
+BLIP: Li, Li, Xiong, Hoi, *BLIP: Bootstrapping Language-Image Pre-training for Unified Vision-Language
+Understanding and Generation*, ICML 2022. BLIP gets each whole image through its own processor
+(384×384); ours gets the 224 center crop it was trained on. BLIP's captions are cleaned with the same
+steps as the references (lowercase, punctuation, typo map) before scoring (`src/evaluation/oss_baselines.py`).
+
+**Why BLIP scores so much lower.** It is a strong captioner, but it learned COCO's style: short, scene-level
+sentences. Its most common test captions are "a small bird perched on a branch of a tree" (539 images)
+and "a bird sitting on a branch" (323). The CUB references instead describe the bird's parts and colors
+("this bird has a red crown and black wings"). So:
+
+1. **Different words.** BLIP talks about the branch, the tree and the sky; the references talk about the
+   crown, bill, wings and belly. Few 3- and 4-word phrases match, so BLEU-3/4 collapse.
+2. **Brevity penalty.** BLIP's captions average 8.1 words; the references average 15.3. BLEU multiplies
+   by a penalty for captions shorter than the references, which lowers every BLEU-n.
+3. **No exact matches.** None of BLIP's captions is a copy of a reference; 22% of ours are.
+
+**What the comparison shows.** Training the decoder on CUB's own captions is what makes our scores high:
+the model learns the dataset's template ("this bird has wings that are ... and a ... belly"). That is also
+the weakness: with beam search ours writes only 288 different sentences for 5,794 birds, while BLIP writes
+1,449. BLEU and ROUGE-L reward matching the dataset's style, not describing each bird specifically.
+
+## Colorization: ours vs Zhang et al.
+
+Same 5,790 color test images (the 4 grayscale photos are left out for both), same 224×224 center crop,
+same Lab conversion, same code (`src/evaluation/colorize.py`): PSNR and MAE on RGB in [0, 1] per image,
+then averaged. The gray guess (ab = 0) is identical for both (22.57 dB), which confirms the inputs match.
+
+| Model | Trained on | **PSNR** | MAE | Gray guess | **Gain over gray** | Images below gray |
+|---|---|---|---|---|---|---|
+| **Ours**: U-Net on the fine-tuned ResNet50 encoder, L1 loss on ab (`color-finetune`, W&B `z4ceoxw2`) | CUB train (the color images of our 5,095-image train split) | **24.38 dB** | 0.0446 | 22.57 dB | **+1.81 dB** | 23.7% |
+| Zhang et al. ECCV16, released weights | ImageNet (1.3M photos) | **21.85 dB** | 0.0589 | 22.57 dB | **−0.72 dB** | 50.7% |
+
+Zhang, Isola, Efros, *Colorful Image Colorization*, ECCV 2016 (code and weights:
+github.com/richzhang/colorization, BSD 2-Clause). Its network is copied into `src/models/zhang_eccv16.py`;
+with the released weights its output is identical to the authors' code (checked 15 Dec). It runs at
+256×256 as in the authors' demo, and its ab is resized back to 224.
+
+Ours beats Zhang's model on 75.6% of the test images.
+
+**Why Zhang's model lands below the gray guess.** Its colors are plausible and in the right places (see
+`outputs/figures/colorization/zhang-eccv16_test_grid.png`); the low score comes from how it is trained and
+how PSNR scores:
+
+1. **Vivid colors by design.** It predicts a distribution over 313 color bins and was trained with class
+   rebalancing, which pushes it toward rare, saturated colors instead of the safe average.
+   TODO (verify in the paper before citing): the paper's Table 1 reports that this rebalancing lowers the
+   per-pixel accuracy measure in exchange for more vivid results.
+2. **PSNR punishes a confident wrong color.** A bird painted bright red that is really yellow costs more
+   squared error than leaving it gray. Zhang's per-image gain over gray ranges from −22.8 dB to +14.4 dB
+   (median −0.09 dB): about half the images beat gray, and a long tail of confident mistakes pulls the mean down.
+3. **Not trained on birds.** It learned colors from all of ImageNet. Ours learned CUB's birds and
+   backgrounds, and its L1 loss favors safe, muted colors, which PSNR rewards.
+
+**What the comparison shows.** For PSNR, a model trained on the target domain with a regression loss wins.
+For how colorful and believable the results look to a person, Zhang's model may well be better; PSNR does
+not measure that (the paper itself evaluates with a human "colorization Turing test").
+
+## Published results, different setups (context only)
+
+These are **not comparable** to our numbers (different split, caption set, training data or input),
+so they are context, not a benchmark.
+
+- **Choudhury et al., *The Curious Layperson: Fine-Grained Image Recognition Without Expert Labels*,
+  IJCV 2023** ([open access](https://pmc.ncbi.nlm.nih.gov/articles/PMC10827940/)), Table 5: captioners on
+  CUB-200 with Reed et al.'s captions, trained on the official training images with 10% held out. As we read
+  the table: Show, Attend and Tell BLEU-4 45.5 / ROUGE 62.2; AoANet 65.4 / 73.8; OFA 62.3 / 72.9;
+  BLIP-2 63.3 / 73.8 (all ×100). **TODO before citing:** the paper does not say clearly whether Table 5 is
+  on the test set or on validation, and our copy of the table was garbled, so check the column order in the PDF.
+- **Chen et al., *Show, Adapt and Tell: Adversarial Training of Cross-domain Image Captioner*, ICCV 2017**,
+  Table 1: CUB-200 with Reed et al.'s captions but on a different split (Hendricks et al. 2016, 4,000 training
+  images) and a ResNet-101 encoder. Trained on CUB only: BLEU-4 0.421, ROUGE-L 0.596; pretrained on COCO
+  and fine-tuned on CUB: BLEU-4 0.590, ROUGE-L 0.697.
+- **Colorization:** we found no paper with fully automatic colorization scored on the CUB-200-2011 test set.
+  Papers that use birds either use the older CUB-200 (2010), take user color hints (iColoriT), or use text
+  as extra input, so we cite none of them as a benchmark.
