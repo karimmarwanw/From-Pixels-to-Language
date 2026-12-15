@@ -36,6 +36,7 @@ from src.data.image_stats import is_grayscale  # noqa: E402
 from src.data.lab import lab_to_rgb, rgb_to_lab  # noqa: E402
 from src.data.loading import load_cub_split  # noqa: E402
 from src.training.run import load_colorizer  # noqa: E402
+from src.utils.config import DataConfig  # noqa: E402
 from src.utils.device import get_device  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -104,10 +105,11 @@ def _to_uint8(rgb: torch.Tensor) -> np.ndarray:
 
 
 @torch.no_grad()
-def evaluate_colorizer(ckpt_path: str | Path, split: str = "val", n_samples: int = 16, n_extremes: int = 4,
+def evaluate_colorizer(ckpt_path: str | Path | None, split: str = "val", n_samples: int = 16, n_extremes: int = 4,
                        out_dir: str | Path = "outputs/predictions",
                        figures_dir: str | Path = "outputs/figures/colorization", device_name: str = "auto",
-                       hf_data: HFDataset | None = None) -> dict:
+                       hf_data: HFDataset | None = None, model: torch.nn.Module | None = None,
+                       run_name: str | None = None) -> dict:
     """Colorize every image of `split` ("val" or "test") once; PSNR, MAE and gray PSNR per image.
 
     Grayscale photos are left out by the loaders (no colors to compare with).
@@ -120,23 +122,33 @@ def evaluate_colorizer(ckpt_path: str | Path, split: str = "val", n_samples: int
     Returns the summary as a dict (+ the three file paths).
     The test split is for FINAL numbers only: never pick models or settings by test results.
     hf_data: the HF split to use instead of downloading it (tests).
+    model + run_name: score this model instead of a checkpoint (an open-source baseline such as
+        src/models/zhang_eccv16.py, called like ours: model(L) -> ab). It gets the same images as our model:
+        the default DataConfig (224 center crop, same grayscale rule) and seed 42 for the sample images.
     """
     if split not in ("val", "test"):
         raise ValueError(f"split must be 'val' or 'test', got {split!r}")
     device = get_device(device_name)
-    model, cfg = load_colorizer(ckpt_path, device)
-    cfg.data.limit = None  # always evaluate on the full split
+    if model is None:
+        model, cfg = load_colorizer(ckpt_path, device)
+        data_cfg, seed, run_dir = cfg.data, cfg.seed, Path(ckpt_path).parent.name
+    else:
+        if not run_name:
+            raise ValueError("an external model needs a run_name for its output files")
+        model = model.to(device).eval()
+        data_cfg, seed, run_dir = DataConfig(), 42, run_name  # 42 = the seed of our colorization runs
+    data_cfg.limit = None  # always evaluate on the full split
     pin = device.type == "cuda"
     if split == "val":
-        hf = hf_data if hf_data is not None else load_cub_split(cfg.data.train_name, "train", cfg.data.cache_dir)
-        _, loader = build_colorization_loaders(cfg.data, cfg.seed, pin_memory=pin, hf_train=hf)
+        hf = hf_data if hf_data is not None else load_cub_split(data_cfg.train_name, "train", data_cfg.cache_dir)
+        _, loader = build_colorization_loaders(data_cfg, seed, pin_memory=pin, hf_train=hf)
     else:
         logger.warning("Evaluating on the TEST set: final evaluation only, not for model selection.")
-        hf = hf_data if hf_data is not None else load_cub_split(cfg.data.test_name, "test", cfg.data.cache_dir)
-        loader = build_colorization_test_loader(cfg.data, cfg.seed, pin_memory=pin, hf_test=hf)
+        hf = hf_data if hf_data is not None else load_cub_split(data_cfg.test_name, "test", data_cfg.cache_dir)
+        loader = build_colorization_test_loader(data_cfg, seed, pin_memory=pin, hf_test=hf)
 
     rows = loader.dataset.indices  # not shuffled: image k of the loop is HF row rows[k]
-    rng = np.random.default_rng(cfg.seed)
+    rng = np.random.default_rng(seed)
     sample_pos = set(rng.choice(len(rows), size=min(n_samples, len(rows)), replace=False).tolist())
 
     psnr, mae, psnr_gray = [], [], []
@@ -161,7 +173,6 @@ def evaluate_colorizer(ckpt_path: str | Path, split: str = "val", n_samples: int
         kept = {k: v for k, v in kept.items() if k in wanted}  # drop images that left the best/worst k
         logger.info("Colorized %d / %d images", len(psnr), len(rows))
 
-    run_dir = Path(ckpt_path).parent.name
     out, figs = Path(out_dir), Path(figures_dir)
     out.mkdir(parents=True, exist_ok=True)
     figs.mkdir(parents=True, exist_ok=True)

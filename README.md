@@ -124,6 +124,16 @@ python -m src.cli evaluate --task colorization --checkpoint outputs/checkpoints/
 python -m src.cli evaluate --task colorization --checkpoint outputs/checkpoints/color-finetune/best.pt --split test
 ```
 
+Open-source baseline for the benchmark: Zhang et al., "Colorful Image Colorization" (ECCV 2016), the authors'
+released ImageNet weights run as they are (no training on CUB) on the same test images, scored with the same code.
+The network is copied from github.com/richzhang/colorization (BSD 2-Clause) into `src/models/zhang_eccv16.py`; the
+first run downloads its weights (about 123 MB) into the torch hub cache.
+
+```bash
+python -m src.cli evaluate --task colorization --model zhang-eccv16 --split test
+python -m src.cli figures  --task colorization --run zhang-eccv16 --split test
+```
+
 Outputs: `outputs/predictions/<run>_<split>_colorization.csv` (scores per image),
 `outputs/predictions/<run>_<split>_colorization_samples.npz` (gray / colorized / truth of 16 random images
 and the 4 best and 4 worst, for the figures) and `outputs/figures/colorization/<run>_<split>_summary.csv`
