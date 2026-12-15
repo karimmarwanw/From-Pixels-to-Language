@@ -29,6 +29,7 @@ Milestone 2, captioning:
     python -m src.cli figures  --task colorization|caption --run <run_dir name> [--split val|test]
     python -m src.cli evaluate --task caption --checkpoint <run_dir>/best.pt [--split val|test] [--beam-size 1 for greedy]
     python -m src.cli evaluate --task caption --model blip-base --split test   # open-source baseline, as-is
+    python -m src.cli evaluate --task colorization --model zhang-eccv16 --split test
     python -m src.cli curves   --task caption --runs <run_dir> --out-dir outputs/figures/captioning/curves
 """
 
@@ -139,8 +140,9 @@ def main() -> None:
     evaluate = sub.add_parser("evaluate", help="Evaluate a checkpoint on the val set (or the test set, final only)")
     evaluate.add_argument("--task", choices=["classification", "colorization", "caption"], default="classification")
     evaluate.add_argument("--checkpoint", help="Our trained model to evaluate (required unless --model is given)")
-    evaluate.add_argument("--model", choices=["blip-base", "blip-large"], help="caption only: score an open-source "
-                          "captioner instead of our model, as-is on the test set (benchmark baseline)")
+    evaluate.add_argument("--model", choices=["blip-base", "blip-large", "zhang-eccv16"], help="score an open-source "
+                          "model instead of ours, as-is on the test set (benchmark baseline): blip-* with --task "
+                          "caption, zhang-eccv16 with --task colorization")
     evaluate.add_argument("--split", choices=["val", "test"], default="val")
     evaluate.add_argument("--out-dir", default="outputs/predictions", help="Where to save the raw predictions "
                           "(classification .npz, colorization per-image .csv + sample .npz, caption .json)")
@@ -197,8 +199,10 @@ def main() -> None:
 
     if args.command == "evaluate" and not (args.checkpoint or args.model):
         parser.error("evaluate needs --checkpoint (our model) or --model (an open-source baseline)")
-    if args.command == "evaluate" and args.model and (args.task != "caption" or args.split != "test"):
-        parser.error("--model runs an open-source captioner: use it with --task caption --split test")
+    if args.command == "evaluate" and args.model:
+        needed = "colorization" if args.model == "zhang-eccv16" else "caption"
+        if args.task != needed or args.split != "test":
+            parser.error(f"--model {args.model} goes with --task {needed} --split test")
 
     if args.command == "eda":
         from src.eda_steps import STEPS
@@ -293,6 +297,19 @@ def main() -> None:
         print("\n" + table.to_string(index=False))
         print(f"\nTable:   {out_dir / f'{name}.csv'}")
         print("Figures: " + "  ".join(str(f) for f in figures))
+
+    elif args.command == "evaluate" and args.model == "zhang-eccv16":
+        from src.evaluation.colorize import evaluate_colorizer
+        from src.models.zhang_eccv16 import load_zhang_eccv16
+        from src.utils.device import get_device
+
+        r = evaluate_colorizer(None, args.split, out_dir=args.out_dir,
+                               figures_dir=args.figures_dir or "outputs/figures/colorization",
+                               model=load_zhang_eccv16(get_device("auto")), run_name=args.model)
+        print(f"\n{args.model}, test set ({r['n']} color images): PSNR {r['psnr']:.2f} dB  MAE {r['mae']:.4f}  "
+              f"gray guess {r['psnr_gray']:.2f} dB  gain {r['gain_db']:+.2f} dB")
+        print(f"Per-image scores: {r['per_image_file']}")
+        print(f"Summary:          {r['summary_file']}")
 
     elif args.command == "evaluate" and args.model:
         from src.evaluation.oss_baselines import evaluate_oss_captioner
