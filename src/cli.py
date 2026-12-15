@@ -25,6 +25,7 @@ Milestone 2, captioning:
                                --override model.encoder_from=<phase1_run_dir>/best.pt
     python -m src.cli predict  --task caption --checkpoint <run_dir>/best.pt --image bird.jpg
     python -m src.cli predict  --task caption --checkpoint <run_dir>/best.pt --val-samples 10 [--beam-size 1 for greedy]
+    python -m src.cli evaluate --task caption --checkpoint <run_dir>/best.pt [--split val|test] [--beam-size 1 for greedy]
     python -m src.cli curves   --task caption --runs <run_dir> --out-dir outputs/figures/captioning/curves
 """
 
@@ -133,13 +134,16 @@ def main() -> None:
     compare.add_argument("--out-dir", default="outputs/figures/tuning", help="Where the table and figures go")
 
     evaluate = sub.add_parser("evaluate", help="Evaluate a checkpoint on the val set (or the test set, final only)")
-    evaluate.add_argument("--task", choices=["classification"], default="classification")
+    evaluate.add_argument("--task", choices=["classification", "caption"], default="classification")
     evaluate.add_argument("--checkpoint", required=True)
     evaluate.add_argument("--split", choices=["val", "test"], default="val")
-    evaluate.add_argument("--out-dir", default="outputs/predictions", help="Where to save logits + labels (.npz)")
-    evaluate.add_argument("--figures-dir", default="outputs/figures/classification",
-                          help="Where the metric tables and figures go")
-    evaluate.add_argument("--top-pairs", type=int, default=15, help="How many most-confused pairs to show")
+    evaluate.add_argument("--out-dir", default="outputs/predictions",
+                          help="Where to save the raw predictions (classification .npz, caption .json)")
+    evaluate.add_argument("--figures-dir", help="Where the metric tables and figures go "
+                          "(default: outputs/figures/classification or outputs/figures/captioning)")
+    evaluate.add_argument("--top-pairs", type=int, default=15, help="classification only: most-confused pairs shown")
+    evaluate.add_argument("--beam-size", type=int, default=3, help="caption only: 3 = beam search (default, the "
+                          "final setting), 1 = greedy")
 
     metrics = sub.add_parser("metrics", help="Full metrics + figures from saved predictions (no model run)")
     metrics.add_argument("--predictions", required=True, help="An .npz written by `evaluate`")
@@ -272,6 +276,20 @@ def main() -> None:
         print(f"\nTable:   {out_dir / f'{name}.csv'}")
         print("Figures: " + "  ".join(str(f) for f in figures))
 
+    elif args.command == "evaluate" and args.task == "caption":
+        from src.evaluation.caption import evaluate_captioner
+        from src.evaluation.inference import log_to_training_run
+
+        r = evaluate_captioner(args.checkpoint, args.split, args.beam_size, out_dir=args.out_dir,
+                               figures_dir=args.figures_dir or "outputs/figures/captioning")
+        print(f"\n{args.split} set ({r['n']} images, beam size {r['beam_size']}): "
+              + "  ".join(f"{k} {r[k]:.4f}" for k in ("bleu1", "bleu2", "bleu3", "bleu4", "rougeL")))
+        print(f"Captions saved to {r['captions_file']}")
+        print(f"Summary saved to  {r['summary_file']}")
+        label = args.split if args.beam_size == 3 else f"{args.split}_beam{args.beam_size}"
+        log_to_training_run(args.checkpoint, label, {k: r[k] for k in ("bleu1", "bleu2", "bleu3", "bleu4",
+                                                                      "rougeL", "n")})
+
     elif args.command == "evaluate":
         from src.evaluation.inference import evaluate_checkpoint
 
@@ -279,7 +297,8 @@ def main() -> None:
         print(f"\n{args.split} set ({r['n']} images): top-1 acc {r['acc']:.4f}  top-5 acc {r['top5']:.4f}  "
               f"loss {r['loss']:.4f}")
         print(f"Predictions saved to {r['predictions_file']}")
-        _report_metrics(r["predictions_file"], args.figures_dir, args.top_pairs, log_checkpoint=args.checkpoint)
+        _report_metrics(r["predictions_file"], args.figures_dir or "outputs/figures/classification", args.top_pairs,
+                        log_checkpoint=args.checkpoint)
 
     elif args.command == "metrics":
         _report_metrics(args.predictions, args.figures_dir, args.top_pairs, log_checkpoint=args.checkpoint)
