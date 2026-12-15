@@ -1,0 +1,2 @@
+run,best_val_psnr,best_epoch,val_mae,gray_baseline_psnr,gain_over_gray_db,epochs_run,train_minutes
+Fine-tuned encoder,24.5342,14,0.0441,22.6152,1.9190,15,14.5628
