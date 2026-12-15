@@ -150,7 +150,21 @@ and a bigger LSTM (hidden 1024, dropout 0.3) both helped and are combined; 448 p
 Details in `docs/experiment_log.md`.
 
 Every epoch logs the loss and the **token accuracy** (share of next words predicted right, padding not
-counted). BLEU-1..4 and ROUGE-L against all reference captions are computed in the evaluation step.
+counted). BLEU-1..4 and ROUGE-L against all reference captions are computed in the evaluation step:
+
+```bash
+# Caption every val image once and score it (BLEU-1..4, ROUGE-L against ALL references of each image)
+python -m src.cli evaluate --task caption --checkpoint path/to/caption/best.pt --split val
+# Same with greedy decoding, to compare with beam search 3 (saved under its own file names)
+python -m src.cli evaluate --task caption --checkpoint path/to/caption/best.pt --split val --beam-size 1
+# Final model only, ONCE: the test set
+python -m src.cli evaluate --task caption --checkpoint path/to/caption/best.pt --split test
+```
+
+Outputs: `outputs/predictions/<run>_<split>_captions.json` (every generated caption with its references and
+its ROUGE-L) and `outputs/figures/captioning/<run>_<split>_summary.csv`; the scores are also added to the
+training run in W&B as `<split>_eval_*`. BLEU is computed at corpus level (nltk `corpus_bleu`); ROUGE-L is
+the LCS F-score against the best reference of each image, averaged over images (`src/evaluation/caption_metrics.py`).
 
 ## Hyperparameter tuning (Task 1.2)
 
