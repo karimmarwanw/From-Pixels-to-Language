@@ -385,8 +385,6 @@ wandb login      # once per machine; paste your API key from your W&B settings
 | [docs/eda_findings.md](docs/eda_findings.md) | EDA findings and the decisions they led to |
 | [docs/experiment_log.md](docs/experiment_log.md) | every run that matters, including the failures |
 | [docs/benchmark.md](docs/benchmark.md) | our results vs published and open-source results |
-| [docs/milestone1_sameh.md](docs/milestone1_sameh.md) | notes on the scratch CNN baseline |
-| [CLAUDE.md](CLAUDE.md) | project rules and status (also the context file for our AI assistant) |
 
 ## Team
 
