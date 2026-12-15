@@ -90,8 +90,9 @@ class ZhangColorizer(nn.Module):
 
 
 def load_zhang_eccv16(device: torch.device, pretrained: bool = True) -> ZhangColorizer:
-    """The released ECCV16 model (weights downloaded once into the torch hub cache, about 130 MB, hash checked)."""
+    """The released ECCV16 model (weights downloaded once into the torch hub cache, about 123 MB, hash checked)."""
     net = ECCVGenerator()
     if pretrained:
-        net.load_state_dict(torch.hub.load_state_dict_from_url(WEIGHTS_URL, map_location="cpu", check_hash=True))
+        net.load_state_dict(torch.hub.load_state_dict_from_url(WEIGHTS_URL, map_location="cpu", check_hash=True,
+                                                                  weights_only=True))  # tensors only, no code
     return ZhangColorizer(net).to(device).eval()
