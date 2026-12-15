@@ -25,6 +25,7 @@ Milestone 2, captioning:
                                --override model.encoder_from=<phase1_run_dir>/best.pt
     python -m src.cli predict  --task caption --checkpoint <run_dir>/best.pt --image bird.jpg
     python -m src.cli predict  --task caption --checkpoint <run_dir>/best.pt --val-samples 10 [--beam-size 1 for greedy]
+    python -m src.cli evaluate --task colorization --checkpoint <run_dir>/best.pt [--split val|test]
     python -m src.cli evaluate --task caption --checkpoint <run_dir>/best.pt [--split val|test] [--beam-size 1 for greedy]
     python -m src.cli curves   --task caption --runs <run_dir> --out-dir outputs/figures/captioning/curves
 """
@@ -134,13 +135,13 @@ def main() -> None:
     compare.add_argument("--out-dir", default="outputs/figures/tuning", help="Where the table and figures go")
 
     evaluate = sub.add_parser("evaluate", help="Evaluate a checkpoint on the val set (or the test set, final only)")
-    evaluate.add_argument("--task", choices=["classification", "caption"], default="classification")
+    evaluate.add_argument("--task", choices=["classification", "colorization", "caption"], default="classification")
     evaluate.add_argument("--checkpoint", required=True)
     evaluate.add_argument("--split", choices=["val", "test"], default="val")
-    evaluate.add_argument("--out-dir", default="outputs/predictions",
-                          help="Where to save the raw predictions (classification .npz, caption .json)")
+    evaluate.add_argument("--out-dir", default="outputs/predictions", help="Where to save the raw predictions "
+                          "(classification .npz, colorization per-image .csv + sample .npz, caption .json)")
     evaluate.add_argument("--figures-dir", help="Where the metric tables and figures go "
-                          "(default: outputs/figures/classification or outputs/figures/captioning)")
+                          "(default: outputs/figures/<classification|colorization|captioning>)")
     evaluate.add_argument("--top-pairs", type=int, default=15, help="classification only: most-confused pairs shown")
     evaluate.add_argument("--beam-size", type=int, default=3, help="caption only: 3 = beam search (default, the "
                           "final setting), 1 = greedy")
@@ -284,11 +285,27 @@ def main() -> None:
                                figures_dir=args.figures_dir or "outputs/figures/captioning")
         print(f"\n{args.split} set ({r['n']} images, beam size {r['beam_size']}): "
               + "  ".join(f"{k} {r[k]:.4f}" for k in ("bleu1", "bleu2", "bleu3", "bleu4", "rougeL")))
+        print(f"Variety: {r['unique_captions']} different captions for {r['n']} images, "
+              f"{r['exact_match']:.1%} copied word for word from a reference")
         print(f"Captions saved to {r['captions_file']}")
         print(f"Summary saved to  {r['summary_file']}")
         label = args.split if args.beam_size == 3 else f"{args.split}_beam{args.beam_size}"
-        log_to_training_run(args.checkpoint, label, {k: r[k] for k in ("bleu1", "bleu2", "bleu3", "bleu4",
-                                                                      "rougeL", "n")})
+        log_to_training_run(args.checkpoint, label, {k: r[k] for k in ("bleu1", "bleu2", "bleu3", "bleu4", "rougeL",
+                                                                      "unique_captions", "exact_match", "n")})
+
+    elif args.command == "evaluate" and args.task == "colorization":
+        from src.evaluation.colorize import evaluate_colorizer
+        from src.evaluation.inference import log_to_training_run
+
+        r = evaluate_colorizer(args.checkpoint, args.split, out_dir=args.out_dir,
+                               figures_dir=args.figures_dir or "outputs/figures/colorization")
+        print(f"\n{args.split} set ({r['n']} color images): PSNR {r['psnr']:.2f} dB  MAE {r['mae']:.4f}  "
+              f"gray guess {r['psnr_gray']:.2f} dB  gain {r['gain_db']:+.2f} dB")
+        print(f"Per-image scores saved to {r['per_image_file']}")
+        print(f"Sample images saved to    {r['samples_file']}")
+        print(f"Summary saved to          {r['summary_file']}")
+        log_to_training_run(args.checkpoint, args.split, {k: r[k] for k in ("psnr", "mae", "psnr_gray", "gain_db",
+                                                                           "n")})
 
     elif args.command == "evaluate":
         from src.evaluation.inference import evaluate_checkpoint
