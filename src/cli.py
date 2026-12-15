@@ -26,6 +26,7 @@ Milestone 2, captioning:
     python -m src.cli predict  --task caption --checkpoint <run_dir>/best.pt --image bird.jpg
     python -m src.cli predict  --task caption --checkpoint <run_dir>/best.pt --val-samples 10 [--beam-size 1 for greedy]
     python -m src.cli evaluate --task colorization --checkpoint <run_dir>/best.pt [--split val|test]
+    python -m src.cli figures  --task colorization|caption --run <run_dir name> [--split val|test]
     python -m src.cli evaluate --task caption --checkpoint <run_dir>/best.pt [--split val|test] [--beam-size 1 for greedy]
     python -m src.cli curves   --task caption --runs <run_dir> --out-dir outputs/figures/captioning/curves
 """
@@ -163,6 +164,14 @@ def main() -> None:
                          "partial captions (default, the final setting), 1 = greedy")
     predict.add_argument("--topk", type=int, default=5, help="classification only")
     predict.add_argument("--out-dir", default="outputs/figures/colorization", help="colorization only: output images")
+
+    figures = sub.add_parser("figures", help="M2 output figures from saved `evaluate` files (no model run)")
+    figures.add_argument("--task", choices=["colorization", "caption"], required=True)
+    figures.add_argument("--run", required=True, help="Run folder name used by evaluate, e.g. color-finetune")
+    figures.add_argument("--split", choices=["val", "test"], default="val")
+    figures.add_argument("--pred-dir", default="outputs/predictions", help="Where evaluate saved its files")
+    figures.add_argument("--out-dir", help="Default: outputs/figures/colorization or outputs/figures/captioning")
+    figures.add_argument("--n", type=int, help="Images per grid (default: 8 colorization, 6 caption)")
 
     gradcam = sub.add_parser("gradcam", help="Grad-CAM heatmaps: one image, or N correct + N wrong val images")
     gradcam.add_argument("--checkpoint", required=True)
@@ -348,6 +357,25 @@ def main() -> None:
         print(f"\nTop-{args.topk} predictions for {args.image}:")
         for name, p in predict_image(args.checkpoint, args.image, args.topk):
             print(f"  {p:6.1%}  {name}")
+
+    elif args.command == "figures" and args.task == "colorization":
+        from src.visualization.m2_outputs import colorization_figures
+
+        paths = colorization_figures(args.run, args.split, args.pred_dir,
+                                     args.out_dir or "outputs/figures/colorization", n_grid=args.n or 8)
+        print("\nFigures: " + "  ".join(str(p) for p in paths))
+
+    elif args.command == "figures":
+        from src.data.loading import load_cub_split
+        from src.utils.config import DataConfig
+        from src.visualization.m2_outputs import caption_figures
+
+        data = DataConfig()  # dataset names + cache folder; val rows are rows of the official train split
+        name, hf_split = (data.train_name, "train") if args.split == "val" else (data.test_name, "test")
+        hf = load_cub_split(name, hf_split, data.cache_dir).select_columns(["image"])
+        paths = caption_figures(args.run, args.split, hf, args.pred_dir,
+                                args.out_dir or "outputs/figures/captioning", n_grid=args.n or 6)
+        print("\nFigures: " + "  ".join(str(p) for p in paths))
 
     elif args.command == "gradcam":
         from src.visualization.gradcam import explain_checkpoint

@@ -131,6 +131,13 @@ and the 4 best and 4 worst, for the figures) and `outputs/figures/colorization/<
 Scores are averaged per image, so val PSNR can differ by a few hundredths of a dB from the training log,
 which averaged per batch.
 
+Figures from those saved files (no model run, so the test figures never re-run the test set):
+
+```bash
+# gray | colorized | truth grid, best and worst images, histogram of the gain over gray -> outputs/figures/colorization/
+python -m src.cli figures --task colorization --run color-finetune --split val
+```
+
 ## Captioning (Milestone 2)
 
 Image -> sentence. The Phase 1 ResNet50 encoder is **frozen**; its last feature map (7 x 7) gives 49 image
@@ -186,6 +193,11 @@ the LCS F-score against the best reference of each image, averaged over images (
 The summary also reports `unique_captions` (how many different captions the model wrote) and `exact_match`
 (share of images whose caption is copied word for word from one of its references), because BLEU alone
 rewards a model that repeats the same safe sentence.
+
+```bash
+# generated vs human captions, and beam 3 vs greedy (if the --beam-size 1 file exists) -> outputs/figures/captioning/
+python -m src.cli figures --task caption --run caption-AB-combo --split val
+```
 
 ## Hyperparameter tuning (Task 1.2)
 
