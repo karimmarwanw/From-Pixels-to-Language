@@ -23,3 +23,6 @@ wandb/
 outputs/checkpoints/
 outputs/predictions/
 outputs/tuning/*.log
+
+# AI assistant context file: kept locally, not part of the submitted repo
+CLAUDE.md

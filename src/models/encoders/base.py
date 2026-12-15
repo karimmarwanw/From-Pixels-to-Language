@@ -1,4 +1,4 @@
-"""The shared Encoder interface (CLAUDE.md "Architecture contract").
+"""The shared Encoder interface (the architecture contract all three tasks rely on).
 
 Every encoder (scratch CNN, ResNet50, ...) returns the same EncoderOutput, so the
 classification head now, and the U-Net decoder and caption decoder in Milestone 2,
