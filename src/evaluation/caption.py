@@ -79,7 +79,7 @@ def evaluate_captioner(ckpt_path: str | Path, split: str = "val", beam_size: int
 
     Writes:
         <out_dir>/<run>_<split>_captions.json       one entry per image: row, file_name, generated, refs, rougeL
-        <figures_dir>/<run>_<split>_summary.csv     bleu1..bleu4, rougeL, n, beam_size
+        <figures_dir>/<run>_<split>_summary.csv     bleu1..bleu4, rougeL, unique_captions, exact_match, n, beam_size
     The run name is the checkpoint's folder name, as for classification. Returns the summary as a dict
     (+ "captions_file", "summary_file").
     The test split is for FINAL numbers only: never pick models or settings by test results.

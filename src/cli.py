@@ -284,11 +284,13 @@ def main() -> None:
                                figures_dir=args.figures_dir or "outputs/figures/captioning")
         print(f"\n{args.split} set ({r['n']} images, beam size {r['beam_size']}): "
               + "  ".join(f"{k} {r[k]:.4f}" for k in ("bleu1", "bleu2", "bleu3", "bleu4", "rougeL")))
+        print(f"Variety: {r['unique_captions']} different captions for {r['n']} images, "
+              f"{r['exact_match']:.1%} copied word for word from a reference")
         print(f"Captions saved to {r['captions_file']}")
         print(f"Summary saved to  {r['summary_file']}")
         label = args.split if args.beam_size == 3 else f"{args.split}_beam{args.beam_size}"
-        log_to_training_run(args.checkpoint, label, {k: r[k] for k in ("bleu1", "bleu2", "bleu3", "bleu4",
-                                                                      "rougeL", "n")})
+        log_to_training_run(args.checkpoint, label, {k: r[k] for k in ("bleu1", "bleu2", "bleu3", "bleu4", "rougeL",
+                                                                      "unique_captions", "exact_match", "n")})
 
     elif args.command == "evaluate":
         from src.evaluation.inference import evaluate_checkpoint

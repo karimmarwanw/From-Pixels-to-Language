@@ -32,7 +32,8 @@ def test_val_captions_file_and_scores(tmp_path, monkeypatch):
     for k, v in expected.items():
         assert r[k] == pytest.approx(v)
     table = pd.read_csv(r["summary_file"])
-    assert list(table.columns) == ["bleu1", "bleu2", "bleu3", "bleu4", "rougeL", "n", "beam_size"]
+    assert list(table.columns) == ["bleu1", "bleu2", "bleu3", "bleu4", "rougeL", "unique_captions", "exact_match",
+                                   "n", "beam_size"]
     assert table.loc[0, "rougeL"] == pytest.approx(expected["rougeL"])
 
 

@@ -8,6 +8,7 @@ from src.evaluation.caption_metrics import (
     lcs_length,
     rouge_l,
     rouge_l_single,
+    variety,
 )
 
 # Tiny examples have no 3- or 4-word matches, so nltk warns that BLEU-3/4 are 0. Expected here.
@@ -68,3 +69,11 @@ def test_mismatched_or_empty_inputs_raise():
         bleu(["a"], [])
     with pytest.raises(ValueError):
         rouge_l(["a"], [[]])
+
+
+def test_variety_counts_different_captions_and_exact_copies():
+    hyps = ["a red bird", "a red bird", "a  blue bird", "a green bird"]
+    refs = [["a red bird"], ["a red bird with wings"], ["a blue bird"], ["a yellow bird"]]
+    v = variety(hyps, refs)
+    assert v["unique_captions"] == 3        # "a red bird" twice counts once
+    assert v["exact_match"] == pytest.approx(2 / 4)  # images 1 and 3 (extra spaces do not matter)

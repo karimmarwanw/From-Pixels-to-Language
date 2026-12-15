@@ -20,6 +20,12 @@ What each metric measures (for the report):
              best F over its references, then average over images. It rewards getting the
              sentence structure in the right order, not just the right words.
 
+    Variety  BLEU and ROUGE-L only measure overlap with the references, so a model that writes the same
+             safe sentence for many birds can still score high. Two numbers make that visible:
+             unique_captions = how many DIFFERENT captions were generated (out of n images), and
+             exact_match = share of images whose generated caption is word for word one of its references
+             (those images get a perfect BLEU and ROUGE-L).
+
 All scores are in [0, 1]; higher is better. Human captions of the same bird differ a lot, so even
 a perfect model would score well below 1 (one reference vs the others is a useful ceiling).
 """
@@ -87,6 +93,15 @@ def rouge_l(hyps: Sequence[str], refs: Sequence[Sequence[str]]) -> float:
     return sum(scores) / len(scores)
 
 
+def variety(hyps: Sequence[str], refs: Sequence[Sequence[str]]) -> dict[str, float]:
+    """{"unique_captions": number of different generated captions, "exact_match": share of images whose
+    caption is word for word one of its references}. Captions are compared as token lists (str.split)."""
+    _check(hyps, refs)
+    hyp_tokens = [tuple(h.split()) for h in hyps]
+    exact = sum(h in {tuple(r.split()) for r in rs} for h, rs in zip(hyp_tokens, refs))
+    return {"unique_captions": len(set(hyp_tokens)), "exact_match": exact / len(hyps)}
+
+
 def caption_scores(hyps: Sequence[str], refs: Sequence[Sequence[str]]) -> dict[str, float]:
-    """All captioning metrics at once: {"bleu1".."bleu4", "rougeL"}."""
-    return {**bleu(hyps, refs), "rougeL": rouge_l(hyps, refs)}
+    """All captioning metrics at once: {"bleu1".."bleu4", "rougeL", "unique_captions", "exact_match"}."""
+    return {**bleu(hyps, refs), "rougeL": rouge_l(hyps, refs), **variety(hyps, refs)}

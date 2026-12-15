@@ -165,6 +165,9 @@ Outputs: `outputs/predictions/<run>_<split>_captions.json` (every generated capt
 its ROUGE-L) and `outputs/figures/captioning/<run>_<split>_summary.csv`; the scores are also added to the
 training run in W&B as `<split>_eval_*`. BLEU is computed at corpus level (nltk `corpus_bleu`); ROUGE-L is
 the LCS F-score against the best reference of each image, averaged over images (`src/evaluation/caption_metrics.py`).
+The summary also reports `unique_captions` (how many different captions the model wrote) and `exact_match`
+(share of images whose caption is copied word for word from one of its references), because BLEU alone
+rewards a model that repeats the same safe sentence.
 
 ## Hyperparameter tuning (Task 1.2)
 
