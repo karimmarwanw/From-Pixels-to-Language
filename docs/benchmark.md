@@ -166,9 +166,12 @@ Ours beats Zhang's model on 75.6% of the test images.
 how PSNR scores:
 
 1. **Vivid colors by design.** It predicts a distribution over 313 color bins and was trained with class
-   rebalancing, which pushes it toward rare, saturated colors instead of the safe average.
-   TODO (verify in the paper before citing): the paper's Table 1 reports that this rebalancing lowers the
-   per-pixel accuracy measure in exchange for more vivid results.
+   rebalancing, which pushes it toward rare, saturated colors instead of the safe average. The paper's own
+   Table 1 (10,000 ImageNet validation images; read 15 Dec 2026) shows the same trade-off: on plain per-pixel
+   color accuracy (AuC, not rebalanced) the full rebalanced model scores 89.5%, about the same as predicting
+   gray everywhere (89.1%) and below the same network trained without rebalancing (91.6%). In exchange,
+   people mistook its colorizations for real photos more often in the authors' "colorization Turing test"
+   (32.3% vs 25.2%). Our result on CUB, close to the gray guess on PSNR, is the same pattern.
 2. **PSNR punishes a confident wrong color.** A bird painted bright red that is really yellow costs more
    squared error than leaving it gray. Zhang's per-image gain over gray ranges from −22.8 dB to +14.4 dB
    (median −0.09 dB): about half the images beat gray, and a long tail of confident mistakes pulls the mean down.
@@ -186,10 +189,24 @@ so they are context, not a benchmark.
 
 - **Choudhury et al., *The Curious Layperson: Fine-Grained Image Recognition Without Expert Labels*,
   IJCV 2023** ([open access](https://pmc.ncbi.nlm.nih.gov/articles/PMC10827940/)), Table 5: captioners on
-  CUB-200 with Reed et al.'s captions, trained on the official training images with 10% held out. As we read
-  the table: Show, Attend and Tell BLEU-4 45.5 / ROUGE 62.2; AoANet 65.4 / 73.8; OFA 62.3 / 72.9;
-  BLIP-2 63.3 / 73.8 (all ×100). **TODO before citing:** the paper does not say clearly whether Table 5 is
-  on the test set or on validation, and our copy of the table was garbled, so check the column order in the PDF.
+  CUB-200-2011 with Reed et al.'s captions, trained on the official training images with 10% held out for
+  validation. Table 5 columns (checked 15 Dec 2026): B-1, B-2, B-3, B-4, METEOR, ROUGE (ROUGE-L), CIDEr-D,
+  all ×100:
+
+  | Captioner (in Choudhury et al.) | BLEU-1 | BLEU-2 | BLEU-3 | BLEU-4 | ROUGE-L |
+  |---|---|---|---|---|---|
+  | Show, Attend and Tell | 87.0 | 71.7 | 57.5 | 45.5 | 62.2 |
+  | AoANet | 91.3 | 82.7 | 73.9 | 65.4 | 73.8 |
+  | OFA | 92.4 | 81.8 | 71.4 | 62.3 | 72.9 |
+  | BLIP-2 | 93.6 | 82.9 | 72.4 | 63.3 | 73.8 |
+  | *Ours, for reference (test)* | *92.2* | *83.5* | *74.8* | *66.7* | *74.6* |
+
+  **Why it is context only:** the paper does not say which images Table 5 is measured on (test or the 10%
+  validation hold-out; the only captioning split it names is validation, for its Table 6), and its ROUGE-L
+  and BLEU implementation may differ from ours (e.g. the COCO toolkit's ROUGE-L uses β = 1.2). Read with
+  that caveat, our LSTM with attention lands at the level of AoANet and BLIP-2 and well above Show, Attend
+  and Tell, the architecture closest to ours; possible reasons are our training choices (30 epochs, hidden
+  size 1024, beam search) and the template-like CUB captions that beam search reproduces.
 - **Chen et al., *Show, Adapt and Tell: Adversarial Training of Cross-domain Image Captioner*, ICCV 2017**,
   Table 1: CUB-200 with Reed et al.'s captions but on a different split (Hendricks et al. 2016, 4,000 training
   images) and a ResNet-101 encoder. Trained on CUB only: BLEU-4 0.421, ROUGE-L 0.596; pretrained on COCO
