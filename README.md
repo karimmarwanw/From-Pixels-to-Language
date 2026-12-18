@@ -252,13 +252,27 @@ python -m src.cli train --task colorization --config configs/color_finetune.yaml
 # Colorize one image -> outputs/figures/colorization/<name>_colorized.png and <name>_comparison.png
 python -m src.cli predict --task colorization --checkpoint outputs/checkpoints/color-finetune/best.pt --image bird.jpg
 
-# Training curves (and a comparison table if several runs are given) -> outputs/figures/colorization/curves/
-python -m src.cli curves --task colorization --runs outputs/checkpoints/<run_dir> [...] \
-    --labels "Fine-tuned encoder" [...] --out-dir outputs/figures/colorization/curves
+# Training curves per run + frozen vs fine-tuned comparison (comparison.png, comparison.csv)
+#   -> outputs/figures/colorization/curves/
+python -m src.cli curves --task colorization \
+    --runs outputs/checkpoints/color-frozen_<stamp> outputs/checkpoints/color-finetune_<stamp> \
+    --labels "Frozen encoder" "Fine-tuned encoder" --out-dir outputs/figures/colorization/curves
 ```
 
 `best.pt` is picked by **val PSNR** (on RGB, dB, higher is better). Every epoch also logs val MAE and
 `val_psnr_gray`, the PSNR of the gray "no color" guess (ab = 0): the baseline the model has to beat.
+
+**Frozen vs fine-tuned encoder** (same start, data, seed, 15 epochs, batch 32, Kaggle T4; the final model is
+the one with the higher val PSNR):
+
+| Run | Encoder | Best val PSNR | Val MAE | Gain over gray (22.62 dB) | Time | W&B |
+|---|---|---|---|---|---|---|
+| Experiment 1 | frozen, only the decoder trains (9.0M params) | 24.42 dB (epoch 14) | 0.0446 | +1.81 dB | 10.6 min | `ihfc9h3g` |
+| Experiment 2 (**final**) | fine-tuned too (32.5M params) | **24.53 dB** (epoch 14) | 0.0441 | **+1.92 dB** | 14.6 min | `z4ceoxw2` |
+
+Fine-tuning wins by only 0.11 dB: the Phase 1 classifier's features already carry most of the color
+information, and the frozen run needs ~27% less training time. Curves: `outputs/figures/colorization/curves/`
+(`comparison.png`, `comparison.csv`, one `*_curves.png` per run); details in the experiment log.
 
 **Evaluation and figures:**
 
