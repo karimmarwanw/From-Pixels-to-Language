@@ -53,18 +53,20 @@ def plot_color_run_curves(history: pd.DataFrame, label: str, out_path: str | Pat
 def plot_color_comparison(histories: dict[str, pd.DataFrame], out_path: str | Path) -> Path:
     """Val PSNR per epoch for every run, plus the gray baseline (the same for all runs: same val images)."""
     fig, ax = plt.subplots(figsize=(8, 4.5))
+    top = max(best_psnr_epoch(h)[1] for h in histories.values())
     for (label, h), (color, marker) in zip(histories.items(), SERIES):
         ax.plot(h["epoch"], h["val_psnr"], color=color, marker=marker, ms=4, lw=2, label=label)
         be, bv = best_psnr_epoch(h)
-        ax.annotate(f"{bv:.2f} dB", (be, bv), xytext=(0, 8), textcoords="offset points", ha="center",
-                    fontsize=8.5, color=color)
+        above = bv == top  # best run labelled above its point, the others below, so close values don't overlap
+        ax.annotate(f"{bv:.2f} dB", (be, bv), xytext=(0, 8 if above else -10), textcoords="offset points",
+                    ha="center", va="bottom" if above else "top", fontsize=8.5, color=color)
     first = next(iter(histories.values()))
     ax.axhline(first["val_psnr_gray"].iloc[0], color=INK_SECONDARY, ls="--", lw=1.5, label="Gray guess (ab = 0)")
     ax.set_xlabel("Epoch")
     ax.set_ylabel("Val PSNR, RGB (dB)")
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
     ax.grid(axis="y")
-    ax.legend(loc="lower right")
+    ax.legend(loc="center right")  # lower right would cover the gray-guess line
     ax.set_title("Colorization: val PSNR per epoch", loc="left", color=INK)
     fig.tight_layout()
     return _save(fig, out_path)
